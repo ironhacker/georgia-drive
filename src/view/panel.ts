@@ -66,7 +66,7 @@ export class Panel {
       if (update !== 'none') this.button(update === 'ready' ? 'Update ready' : 'Updating…', 'update', 900, 58, 420, 86, false, true);
       this.text(`Version ${VERSION}`, 1320, 898, 26, PALE, 600, 'right');
       this.button('Two-way stop', 'stop', 80, 164, 610, 92, !park); this.button('Parking', 'park', 710, 164, 610, 92, park);
-      this.wrap(park ? 'Park in the green space, slowly and without touching anything. Take as many tries as you need. Hold the brake for two seconds to finish.'
+      this.wrap(park ? 'Park in the green space, slowly and without touching anything. Take as many tries as you need. Shift into Park to finish.'
         : 'You have a stop sign. Traffic on Peach Orchard Rd does not stop. Stop, look, and pull out safely.', 80, 312, 36, 1230, PALE);
       const pick: [Action, string, boolean][] = park
         ? [['pullin', '1. Pull in', ch.bay === 'pullin'], ['backin', '2. Back in', ch.bay === 'backin'], ['parallel', '3. Parallel', ch.bay === 'parallel']]

@@ -48,10 +48,10 @@ export class Cockpit {
     this.wheelFrame.position.set(EYE.x, 0.86, -0.45); this.wheelFrame.rotation.x = -0.42; this.wheelFrame.add(this.wheel);
     this.group.add(this.wheelFrame);
 
-    this.guides = [['B', 'Leave'], ['Click stick', 'Reverse']].map(extra => canvasTexture(560, 300, c => {
+    this.guides = [[['B', 'Leave']], [['Click stick', 'Reverse'], ['Hold stick', 'Park']]].map(extra => canvasTexture(560, 300, c => {
       c.fillStyle = '#0c1013'; c.fillRect(0, 0, 560, 300); c.textBaseline = 'middle';
-      [['Thumbstick', 'Steer'], ['Right trigger', 'Gas'], ['Left trigger', 'Brake'], ['X  /  A', 'Signal'], extra].forEach(([k, t], i) => {
-        c.font = `600 34px ${FONT}`; c.fillStyle = '#b9c8c0'; c.fillText(k, 28, 40 + i * 56); c.font = `800 38px ${FONT}`; c.fillStyle = '#fff'; c.fillText(t, 340, 40 + i * 56);
+      [['Thumbstick', 'Steer'], ['Right trigger', 'Gas'], ['Left trigger', 'Brake'], ['X  /  A', 'Signal'], ...extra].forEach(([k, t], i) => {
+        c.font = `600 34px ${FONT}`; c.fillStyle = '#b9c8c0'; c.fillText(k, 28, (extra.length > 1 ? 32 : 40) + i * (extra.length > 1 ? 47 : 56)); c.font = `800 38px ${FONT}`; c.fillStyle = '#fff'; c.fillText(t, 340, (extra.length > 1 ? 32 : 40) + i * (extra.length > 1 ? 47 : 56));
       });
     }));
     this.guide = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.15), new THREE.MeshBasicMaterial({ map: this.guides[0] }));

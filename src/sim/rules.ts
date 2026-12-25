@@ -30,7 +30,7 @@ const PARKING: Record<ParkRule, Rule> = {
   inside: { title: 'Inside the space', kind: 'habit', cite: 'Good parking', url: '', confirmed: true, text: 'All four corners between the lines.' },
   straight: { title: 'Parked straight', kind: 'habit', cite: 'Good parking', url: '', confirmed: true, text: 'In line with the space.' },
   curb: { title: 'Close to the curb', kind: 'law', cite: 'O.C.G.A. § 40-6-200', url: 'https://law.justia.com/codes/georgia/title-40/chapter-6/article-10/part-1/section-40-6-200/', confirmed: false,
-    text: 'On a two-way road, park with the right wheels within 12 inches of the curb. The road test allows 18 inches.' },
+    text: 'On a two-way road, park with the right wheels within 12 inches of the curb. The road test limit is 18 inches.' },
   contact: { title: 'No bumps', kind: 'habit', cite: 'Good parking', url: '', confirmed: true, text: 'Do not touch other cars or the curb.' },
   behind: { title: 'Look before backing', kind: 'law', cite: 'O.C.G.A. § 40-6-240', url: code(11, '40-6-240'), confirmed: false,
     text: 'Back up only when it is safe. Turn and look behind you before you move, not only at the camera.' },

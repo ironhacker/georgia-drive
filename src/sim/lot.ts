@@ -5,6 +5,8 @@ import type { TrafficCar } from './traffic';
 export type Bay = 'pullin' | 'backin' | 'parallel';
 export const AISLE = 3.65; // half width: a 24 ft aisle
 export const SPOT_Z = 20;
+/** Space between the marked parallel space and the cars around it. */
+export const CAR_GAP = 1;
 export interface Lot {
   bay: Bay; spot: { minX: number; maxX: number; minZ: number; maxZ: number };
   /** Curbs the wheels must not cross. */
@@ -17,7 +19,7 @@ export function makeLot(bay: Bay): Lot {
   if (bay === 'parallel') {
     // The Georgia road test space: 22 ft long, 10 ft wide
     const half = 11 * FT, maxX = AISLE + 10 * FT, x = maxX - 0.25 - 0.92;
-    for (const i of [0, 1]) for (const s of [-1, 1]) park(x, SPOT_Z + s * (half + 0.45 + 2.3 + i * 6.2), 0);
+    for (const i of [0, 1]) for (const s of [-1, 1]) park(x, SPOT_Z + s * (half + CAR_GAP + 2.3 + i * 6.2), 0);
     for (const z of [2, 14, 27, 40]) park(-AISLE - 1.3, z, Math.PI);
     return { bay, spot: { minX: AISLE, maxX, minZ: SPOT_Z - half, maxZ: SPOT_Z + half }, minX: -AISLE - 2.6, maxX, start: { x: x - 1.84 - 0.95, z: SPOT_Z + 22 }, cars };
   }

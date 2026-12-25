@@ -26,8 +26,8 @@ button:focus-visible{outline:3px solid #ffc53d;outline-offset:2px}
 #pads{position:fixed;inset:auto 12px 16px;display:none;justify-content:space-between;align-items:end}
 #pads>div{display:grid;grid-template-columns:repeat(2,68px);gap:8px}
 #pads button{height:58px;padding:0;font-size:14px}
-#shift{display:none;grid-column:1/-1;height:48px!important}
-[data-lesson=park] #shift{display:block}
+#shift,#park{display:none}
+[data-lesson=park] :is(#shift,#park){display:block}
 #pads .big{height:84px;font-size:16px}
 [data-signal=left] [data-signal=left],[data-signal=right] [data-signal=right]{background:#ffc53d;color:#1c1a10}
 @media(pointer:coarse){[data-mode=drive] #pads{display:flex}}
@@ -39,7 +39,7 @@ button:focus-visible{outline:3px solid #ffc53d;outline-offset:2px}
 <div id="hud"><div id="speed"><span id="mph">0</span>mph</div><p id="say" aria-live="polite"></p><button id="leave">Leave</button></div>
 <div id="pads">
   <div><button data-hold="lookL">Look left</button><button data-hold="lookR">Look right</button><button class="big" data-hold="left">Steer left</button><button class="big" data-hold="right">Steer right</button></div>
-  <div><button data-signal="left">Signal left</button><button data-signal="right">Signal right</button><button id="shift">Shift to reverse</button><button class="big" data-hold="brake">Brake</button><button class="big" data-hold="gas">Gas</button></div>
+  <div><button data-signal="left">Signal left</button><button data-signal="right">Signal right</button><button id="shift">Reverse</button><button id="park">Park</button><button class="big" data-hold="brake">Brake</button><button class="big" data-hold="gas">Gas</button></div>
 </div>
 <p id="note"></p>
 <script type="module" src="/src/main.ts"></script>

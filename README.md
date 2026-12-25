@@ -11,6 +11,7 @@ Lessons: a two-way stop (stop at the line, look, yield, pull out) and parking (p
 | Signal left, right | X, A | Q, E |
 | Look | Turn your head | Hold J / L, or drag |
 | Reverse (parking) | Click a thumbstick | R |
+| Park, to finish (parking) | Hold a thumbstick in for 1 second | P |
 | Recenter view, leave lesson | Y, B | –, Esc |
 
 ## Run it

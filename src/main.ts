@@ -37,15 +37,16 @@ const wheel = new Steering();
 let mode: Mode = 'menu', sim: Lesson, bumps = 0, black = 0, spoken = '', attempt = Math.floor(Math.random() * 1000);
 let scenery = '';
 function newSim(): Lesson {
-  const s = choices.lesson === 'park' ? new ParkSim(choices) : new Sim({ ...choices, seed: ++attempt }), want = s instanceof ParkSim ? choices.bay : 'street';
+  const s = choices.lesson === 'park' ? new ParkSim({ ...choices, parkHow: renderer.xr.isPresenting ? 'Hold a thumbstick pressed in for one second.' : touch ? 'Tap Park.' : 'Press P.' }) : new Sim({ ...choices, seed: ++attempt }), want = s instanceof ParkSim ? choices.bay : 'street';
   if (want !== scenery) { scenery = want; town.showLot(s instanceof ParkSim ? s.lot : null); renderer.shadowMap.needsUpdate = true; }
   bumps = 0; document.body.dataset.lesson = choices.lesson; return s;
 }
 const shift = () => { if (mode === 'drive' && sim instanceof ParkSim) { sim.shift(); sound.tick(false); } };
+const park = () => { if (mode === 'drive' && sim instanceof ParkSim) { sim.park(); sound.tick(true); } };
 const hint = () => renderer.xr.isPresenting
-  ? 'Grip the wheel or use a thumbstick to steer. Right trigger: gas. Left trigger: brake. X: left signal. A: right signal. Y: recenter. B: leave.' + (choices.lesson === 'park' ? ' Click a thumbstick for reverse.' : '')
+  ? 'Grip the wheel or use a thumbstick to steer. Right trigger: gas. Left trigger: brake. X: left signal. A: right signal. Y: recenter. B: leave.' + (choices.lesson === 'park' ? ' Click a thumbstick to change gear, hold it for Park.' : '')
   : touch ? 'Use the on-screen pedals and wheel buttons. Hold Look to check for traffic.'
-    : 'W gas, S brake, A and D steer, Q and E signal, hold J or L to look left or right, ' + (choices.lesson === 'park' ? 'R for reverse, ' : '') + 'Esc to leave. Or drag to look.';
+    : 'W gas, S brake, A and D steer, Q and E signal, hold J or L to look left or right, ' + (choices.lesson === 'park' ? 'R for reverse, P for Park, ' : '') + 'Esc to leave. Or drag to look.';
 
 // ---- Updates: looked for only while the menu is open, and loaded only when asked ----
 let update = 0, updating = false, checked = -Infinity;
@@ -79,7 +80,7 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (keyMap[k]) { held.add(keyMap[k]); e.preventDefault(); }
   if (e.repeat) return;
-  if (k === 'q') signal('left'); if (k === 'e') signal('right'); if (k === 'r') shift();
+  if (k === 'q') signal('left'); if (k === 'e') signal('right'); if (k === 'r') shift(); if (k === 'p') park();
   if (k === 'enter' && mode !== 'drive' && mode !== 'ending') act('start');
   if (k === 'escape') act('menu');
 });
@@ -92,7 +93,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-hold]').forEach(b => {
   b.addEventListener('contextmenu', e => e.preventDefault());
 });
 document.querySelectorAll<HTMLButtonElement>('[data-signal]').forEach(b => b.addEventListener('click', () => signal(b.dataset.signal as 'left' | 'right')));
-$('shift').addEventListener('click', shift);
+$('shift').addEventListener('click', shift); $('park').addEventListener('click', park);
 $('leave').addEventListener('click', () => act('menu'));
 
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
@@ -111,11 +112,11 @@ renderer.domElement.addEventListener('pointermove', e => {
 renderer.domElement.addEventListener('pointerup', e => { aim(e); const a = pick(); if (a && !drag?.moved) act(a); drag = null; lookTo = 0; pitch = 0; });
 
 // ---- VR hands ----
-interface Hand { ray: THREE.XRTargetRaySpace; grip: THREE.Group; side: XRHandedness; pad?: Gamepad; was: boolean[]; beam: THREE.Mesh; glove?: Glove; onRim: number; rim?: number }
+interface Hand { ray: THREE.XRTargetRaySpace; grip: THREE.Group; side: XRHandedness; pad?: Gamepad; was: boolean[]; beam: THREE.Mesh; glove?: Glove; onRim: number; rim?: number; /** When the stick was pressed in. */ stickAt: number }
 /** Hands holding the wheel: `last` is the real hand's angle, `at` is the spot on the rim it holds. */
 const grabs = new Map<Hand, { last: number; at: number }>();
 const hands: Hand[] = [0, 1].map(i => {
-  const h: Hand = { ray: renderer.xr.getController(i), grip: renderer.xr.getControllerGrip(i), side: 'none', was: [], onRim: 0,
+  const h: Hand = { ray: renderer.xr.getController(i), grip: renderer.xr.getControllerGrip(i), side: 'none', was: [], onRim: 0, stickAt: 0,
     beam: new THREE.Mesh(new THREE.CylinderGeometry(0.0015, 0.0015, 1.2).rotateX(Math.PI / 2).translate(0, 0, -0.6), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false })) };
   h.beam.renderOrder = 60;
   h.ray.add(h.beam); rig.add(h.ray, h.grip); h.grip.visible = h.ray.visible = false;
@@ -171,7 +172,10 @@ function vrInput() {
     } else {
       if (h.side === 'right') out.gas = h.pad.buttons[0]?.value ?? 0; if (h.side === 'left') out.brake = h.pad.buttons[0]?.value ?? 0;
       const x = h.pad.axes[2] ?? 0; if (Math.abs(x) > 0.12 && Math.abs(x) > Math.abs(out.stick)) out.stick = -x;
-      if (hit(3)) shift();
+      // A quick click changes gear; holding it in for a second is Park
+      const now = performance.now(); if (hit(3)) h.stickAt = now;
+      if (h.stickAt && b[3] && now - h.stickAt > 1000) { h.stickAt = 0; park(); void h.pad.hapticActuators?.[0]?.pulse?.(0.7, 80); }
+      if (h.stickAt && !b[3]) { if (now - h.stickAt < 600) shift(); h.stickAt = 0; }
       if (hit(4)) signal(h.side === 'left' ? 'left' : 'right');
       if (b[1] && !grabs.has(h)) { const w = handAngle(h); if (w.near) { grabs.set(h, { last: w.a, at: w.a - wheel.angle }); void h.pad.hapticActuators?.[0]?.pulse?.(0.4, 30); } }
       if (!b[1]) grabs.delete(h);
@@ -262,7 +266,7 @@ function frame(now: number) {
   cockpit.guide.visible = xr;
   cockpit.update(speed, sim.signal, on, sim.limit, mode === 'drive' ? v.gear : 'D', choices.lesson === 'park');
   const line = mode === 'drive' ? sim.line : ''; caption.set(xr ? line : '');
-  if (!xr) { $('say').textContent = line; $('mph').textContent = String(Math.round(Math.abs(speed) / MPH)); $('shift').textContent = v.gear === 'R' ? 'Shift to drive' : 'Shift to reverse'; document.body.dataset.signal = on ? sim.signal : 'off'; }
+  if (!xr) { $('say').textContent = line; $('mph').textContent = String(Math.round(Math.abs(speed) / MPH)); $('shift').textContent = v.gear === 'R' ? 'Drive' : 'Reverse'; document.body.dataset.signal = on ? sim.signal : 'off'; }
   if (mode === 'menu') sim.idle(dt);
   trafficView.update(parked && !(sim instanceof ParkSim) ? [] : sim.cars); town.update(clock, car.position.x, car.position.z, car.rotation.y);
   sound.update(Math.abs(speed), gas, mode === 'drive', choices.rain);
