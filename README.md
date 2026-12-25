@@ -1,0 +1,40 @@
+# Georgia Drive
+
+A driving lesson for Meta Quest 3 that runs in the headset's browser. It also works with a keyboard or on a phone.
+The first lesson is a two-way stop: stop at the line, look, yield, and pull out.
+
+## Controls
+| | Quest | Keyboard |
+|---|---|---|
+| Steer | Grip the wheel, or right/left thumbstick | A / D |
+| Gas, brake | Right trigger, left trigger | W, S |
+| Signal left, right | X, A | Q, E |
+| Look | Turn your head | Hold J / L, or drag |
+| Recenter view, leave lesson | Y, B | –, Esc |
+
+## Run it
+`npm install`, then `npm run dev`. `npm test` runs scripted drives that check every rule.
+
+To test on a USB-connected Quest: `adb reverse tcp:5173 tcp:5173`, then open `http://localhost:5173` in the Quest browser.
+VR needs `localhost` or HTTPS.
+
+## Publish it
+On GitHub, set **Settings > Pages > Source** to **GitHub Actions**. Every push to `main` is tested and published.
+
+## Check the rules before relying on them
+The rule summaries in `src/sim/rules.ts` came from search excerpts, not the official text. Compare each with the
+Georgia Code and the current DDS Drivers Manual, then set `confirmed: true` to remove its asterisk in the review.
+
+| Check | Judged as | Source |
+|---|---|---|
+| Full stop | Speed reaches zero with the bumper no more than about 13 ft behind the line | § 40-6-72(b) |
+| Yield | No main-road driver needs to brake harder than 2 m/s² for you | § 40-6-72(b); the threshold is ours |
+| Signal | On continuously for 100 ft before the main road | § 40-6-123 (secondary sources) |
+| Speed | Over the limit by more than 2 mph for one second | § 40-6-181; the margin is ours |
+| Lane | Not over the center line or right edge | §§ 40-6-40, 40-6-120 |
+| Look left, right, left | Head turned 35° or more each way | Safe-driving habit |
+
+This is practice, not a replacement for supervised driving. It does not reproduce the DDS road test score.
+
+## Code
+`src/sim` is the lesson: car physics, traffic, rule checks and coach, with no graphics. `src/view` draws it.

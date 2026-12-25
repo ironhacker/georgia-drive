@@ -1,0 +1,23 @@
+{
+  "name": "georgia-drive",
+  "version": "1.0.0",
+  "description": "A WebXR driving lesson for Quest: Georgia rules at a two-way stop",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "vite --host",
+    "build": "tsc && vite build"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "iwer": "^2.10.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "type": "module",
+  "private": "true"
+}
