@@ -3,6 +3,7 @@ import { MPH } from './sim/layout';
 import { ParkSim } from './sim/parking';
 import { Lesson, Sim } from './sim/sim';
 import { FULL_LOCK, lockAngle, Steering } from './sim/steering';
+import { findUpdate, loadUpdate } from './update';
 import { Sound } from './view/audio';
 import { TrafficView } from './view/cars';
 import { Cockpit, EYE, RIM } from './view/cockpit';
@@ -46,15 +47,27 @@ const hint = () => renderer.xr.isPresenting
   : touch ? 'Use the on-screen pedals and wheel buttons. Hold Look to check for traffic.'
     : 'W gas, S brake, A and D steer, Q and E signal, hold J or L to look left or right, ' + (choices.lesson === 'park' ? 'R for reverse, ' : '') + 'Esc to leave. Or drag to look.';
 
+// ---- Updates: looked for only while the menu is open, and loaded only when asked ----
+let update = 0, updating = false, checked = -Infinity;
+const showMenu = () => panel.menu(choices, hint(), renderer.xr.isPresenting, updating ? 'loading' : update ? 'ready' : 'none');
+async function checkUpdate() {
+  if (mode !== 'menu' || update || performance.now() - checked < 15000) return;
+  checked = performance.now(); update = await findUpdate();
+  if (update && mode === 'menu') showMenu();
+}
+setInterval(checkUpdate, 60000);
+
 function act(a: Action) {
   sound.start();
+  if (updating) return;
+  if (a === 'update') { updating = true; showMenu(); setTimeout(loadUpdate, 150, update); return; }
   if (a === 'guided' || a === 'rain' || a === 'easy') choices[a] = !choices[a];
   else if (a === 'stop' || a === 'park') choices.lesson = a;
   else if (a === 'pullin' || a === 'backin' || a === 'parallel') choices.bay = a;
   else if (a === 'left' || a === 'right' || a === 'straight') choices.route = a;
   if (a === 'start') {
     sim = newSim(); mode = 'drive'; spoken = ''; wheel.reset(); look = lookTo = pitch = 0; grabs.clear();
-  } else { if (a === 'menu') sound.quiet(); mode = 'menu'; sim = newSim(); panel.menu(choices, hint(), renderer.xr.isPresenting); }
+  } else { if (a === 'menu') sound.quiet(); mode = 'menu'; sim = newSim(); showMenu(); void checkUpdate(); }
   town.weather(choices.rain); document.body.dataset.mode = mode;
 }
 
@@ -175,14 +188,17 @@ function vrInput() {
 // ---- Entering VR ----
 const vr = $<HTMLButtonElement>('vr');
 navigator.xr?.isSessionSupported('immersive-vr').then(ok => { vr.hidden = !ok; }).catch(() => {});
-vr.addEventListener('click', async () => {
+async function enterVR() {
   sound.start();
   try {
     const s = await navigator.xr!.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
     renderer.xr.setFoveation(0.6); await renderer.xr.setSession(s); settle = 20; act('menu');
     s.addEventListener('end', () => { rig.position.copy(EYE); rig.rotation.set(0, 0, 0); camera.position.set(0, 0, 0); hands.forEach(h => (h.pad = undefined)); setTimeout(() => { resize(); act('menu'); }); });
   } catch { $('note').textContent = 'VR could not start here. Open this page directly in the Quest browser.'; }
-});
+}
+vr.addEventListener('click', enterVR);
+// Some browsers carry VR over to the reloaded page after an update. Elsewhere this never fires.
+navigator.xr?.addEventListener?.('sessiongranted' as 'devicechange', () => { if (!renderer.xr.isPresenting) void enterVR(); });
 
 function resize() {
   if (renderer.xr.isPresenting) return;
@@ -257,7 +273,7 @@ function frame(now: number) {
 
 async function boot() {
   try { await Promise.race([Promise.all(['600 40px Overpass', '800 40px Overpass'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 1500))]); } catch { /* fallback font */ }
-  resize(); sim = newSim(); mode = 'menu'; document.body.dataset.mode = mode; panel.menu(choices, hint(), renderer.xr.isPresenting);
+  resize(); sim = newSim(); mode = 'menu'; document.body.dataset.mode = mode; showMenu(); void checkUpdate();
   renderer.setAnimationLoop(frame); $('loading').remove();
 }
 sim = newSim();

@@ -41,3 +41,7 @@ This is practice, not a replacement for supervised driving. It does not reproduc
 
 ## Code
 `src/sim` is the lesson: car physics, traffic, rule checks and coach, with no graphics. `src/view` draws it.
+
+## Updates
+
+Every push to `main` is published with a version number (the commit count), shown on the menu. An open game looks for a newer one while its menu is up and offers an "Update ready" button.
