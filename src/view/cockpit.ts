@@ -14,7 +14,8 @@ export class Cockpit {
   wheelFrame = new THREE.Group();
   wheel = new THREE.Group();
   /** Controller reminder on the center screen, shown in VR. */
-  guide: THREE.Mesh;
+  guide: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private guides: THREE.Texture[]; private rear: Mirror; private rearView = new THREE.Group();
   private mirrors: Mirror[] = []; private turn = 0;
   private ctx: CanvasRenderingContext2D; private tex: THREE.CanvasTexture; private shown = '';
 
@@ -47,14 +48,25 @@ export class Cockpit {
     this.wheelFrame.position.set(EYE.x, 0.86, -0.45); this.wheelFrame.rotation.x = -0.42; this.wheelFrame.add(this.wheel);
     this.group.add(this.wheelFrame);
 
-    const guide = canvasTexture(560, 300, c => {
+    this.guides = [['B', 'Leave'], ['Click stick', 'Reverse']].map(extra => canvasTexture(560, 300, c => {
       c.fillStyle = '#0c1013'; c.fillRect(0, 0, 560, 300); c.textBaseline = 'middle';
-      [['Thumbstick', 'Steer'], ['Right trigger', 'Gas'], ['Left trigger', 'Brake'], ['X  /  A', 'Signal'], ['B', 'Leave']].forEach(([k, t], i) => {
+      [['Thumbstick', 'Steer'], ['Right trigger', 'Gas'], ['Left trigger', 'Brake'], ['X  /  A', 'Signal'], extra].forEach(([k, t], i) => {
         c.font = `600 34px ${FONT}`; c.fillStyle = '#b9c8c0'; c.fillText(k, 28, 40 + i * 56); c.font = `800 38px ${FONT}`; c.fillStyle = '#fff'; c.fillText(t, 340, 40 + i * 56);
       });
-    });
-    this.guide = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.15), new THREE.MeshBasicMaterial({ map: guide }));
+    }));
+    this.guide = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.15), new THREE.MeshBasicMaterial({ map: this.guides[0] }));
     this.guide.position.set(0, 0.86, -0.633); this.group.add(this.guide);
+
+    // Backup camera, shown on the same screen in reverse, with distance lines at about 1, 2 and 3 meters
+    const target = new THREE.WebGLRenderTarget(512, 288, { samples: 2 }); target.texture.wrapS = THREE.RepeatWrapping; target.texture.repeat.x = -1; target.texture.offset.x = 1;
+    const cam = new THREE.PerspectiveCamera(68, 0.28 / 0.158, 0.1, 600); cam.position.set(0, 0.95, 2.36); cam.rotation.set(-0.5, Math.PI, 0, 'YXZ'); this.group.add(cam); this.rear = { target, camera: cam };
+    this.rearView.add(new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.158), new THREE.MeshBasicMaterial({ map: target.texture })));
+    const project = (x: number, z: number) => { const a = 0.5, y = -0.95, up = y * Math.cos(a) + z * Math.sin(a), deep = z * Math.cos(a) - y * Math.sin(a), k = 0.079 / Math.tan((34 * Math.PI) / 180) / deep; return [x * k, up * k]; };
+    [['#ff4b3a', 0.9], ['#ffc53d', 2], ['#4fd889', 3.2]].forEach(([color, z], i, all) => {
+      const from = i ? (all[i - 1][1] as number) : 0.56, pts = [project(-0.95, from), project(-0.95, z as number), project(0.95, z as number), project(0.95, from)].map(q => new THREE.Vector3(q[0], q[1], 0.001));
+      this.rearView.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: color as string })));
+    });
+    this.rearView.position.set(0, 0.86, -0.631); this.rearView.visible = false; this.group.add(this.rearView);
 
     // Instruments
     const c = document.createElement('canvas'); c.width = 512; c.height = 144; this.ctx = c.getContext('2d')!;
@@ -83,21 +95,23 @@ export class Cockpit {
     this.group.updateWorldMatrix(true, true);
     renderer.xr.enabled = false; hide.forEach(o => (o.visible = false)); this.group.visible = false;
     for (let i = 0; i < (all ? 3 : 1); i++) {
-      const m = this.mirrors[this.turn++ % 3];
+      const n = this.turn++, m = this.rearView.visible ? (n % 2 ? this.rear : this.mirrors[(n >> 1) % 3]) : this.mirrors[n % 3];
       m.camera.matrixWorldInverse.copy(m.camera.matrixWorld).invert();
       renderer.setRenderTarget(m.target); renderer.clear(); renderer.render(scene, m.camera);
     }
     renderer.setRenderTarget(was); renderer.xr.enabled = xr; hide.forEach((o, i) => (o.visible = vis[i])); this.group.visible = true;
   }
 
-  update(speed: number, signal: Signal, blink: boolean, limit: number) {
-    const mph = Math.round(speed / MPH), key = `${mph}${signal}${blink}${limit}`;
+  update(speed: number, signal: Signal, blink: boolean, limit: number, gear: 'D' | 'R', parking: boolean) {
+    this.rearView.visible = gear === 'R'; this.guide.material.map = this.guides[parking ? 1 : 0];
+    const mph = Math.round(Math.abs(speed) / MPH), key = `${mph}${signal}${blink}${limit}${gear}`;
     if (key === this.shown) return;
     this.shown = key;
     const c = this.ctx; c.fillStyle = '#0c1013'; c.fillRect(0, 0, 512, 144);
     c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillStyle = mph > limit + 2 ? '#ff9d5c' : '#f4f7f5'; c.font = `800 104px ${FONT}`; c.fillText(String(mph), 256, 68);
     c.fillStyle = '#9fb0a8'; c.font = `600 24px ${FONT}`; c.fillText('mph', 256, 128);
+    c.fillStyle = gear === 'R' ? '#ffc53d' : '#9fb0a8'; c.font = `800 44px ${FONT}`; c.fillText(gear, 392, 112);
     for (const s of [-1, 1]) {
       c.fillStyle = blink && signal === (s < 0 ? 'left' : 'right') ? '#3ddc7c' : '#20282b'; c.beginPath();
       for (const [x, y] of [[0, 0], [34, -34], [34, -15], [66, -15], [66, 15], [34, 15], [34, 34]]) c.lineTo(256 + s * (218 - x), 64 + y);

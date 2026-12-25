@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { LANE, MPH, START_Z } from './sim/layout';
-import { Sim } from './sim/sim';
+import { MPH } from './sim/layout';
+import { ParkSim } from './sim/parking';
+import { Lesson, Sim } from './sim/sim';
 import { FULL_LOCK, lockAngle, Steering } from './sim/steering';
 import { Sound } from './view/audio';
 import { TrafficView } from './view/cars';
@@ -30,18 +31,26 @@ fade.renderOrder = 40; fade.position.copy(EYE); car.add(fade);
 
 // ---- Lesson state ----
 type Mode = 'menu' | 'drive' | 'ending' | 'review';
-const choices: Choices = { route: 'right', guided: true, rain: false, easy: true };
+const choices: Choices = { lesson: 'stop', bay: 'pullin', route: 'right', guided: true, rain: false, easy: true };
 const wheel = new Steering();
-let mode: Mode = 'menu', sim: Sim, black = 0, spoken = '', attempt = Math.floor(Math.random() * 1000);
-const newSim = () => new Sim({ ...choices, seed: ++attempt });
+let mode: Mode = 'menu', sim: Lesson, bumps = 0, black = 0, spoken = '', attempt = Math.floor(Math.random() * 1000);
+let scenery = '';
+function newSim(): Lesson {
+  const s = choices.lesson === 'park' ? new ParkSim(choices) : new Sim({ ...choices, seed: ++attempt }), want = s instanceof ParkSim ? choices.bay : 'street';
+  if (want !== scenery) { scenery = want; town.showLot(s instanceof ParkSim ? s.lot : null); renderer.shadowMap.needsUpdate = true; }
+  bumps = 0; document.body.dataset.lesson = choices.lesson; return s;
+}
+const shift = () => { if (mode === 'drive' && sim instanceof ParkSim) { sim.shift(); sound.tick(false); } };
 const hint = () => renderer.xr.isPresenting
-  ? 'Grip the wheel or use a thumbstick to steer. Right trigger: gas. Left trigger: brake. X: left signal. A: right signal. Y: recenter. B: leave lesson.'
+  ? 'Grip the wheel or use a thumbstick to steer. Right trigger: gas. Left trigger: brake. X: left signal. A: right signal. Y: recenter. B: leave.' + (choices.lesson === 'park' ? ' Click a thumbstick for reverse.' : '')
   : touch ? 'Use the on-screen pedals and wheel buttons. Hold Look to check for traffic.'
-    : 'W gas, S brake, A and D steer, Q and E signal, hold J or L to look left or right, Esc to leave. Or drag to look.';
+    : 'W gas, S brake, A and D steer, Q and E signal, hold J or L to look left or right, ' + (choices.lesson === 'park' ? 'R for reverse, ' : '') + 'Esc to leave. Or drag to look.';
 
 function act(a: Action) {
   sound.start();
   if (a === 'guided' || a === 'rain' || a === 'easy') choices[a] = !choices[a];
+  else if (a === 'stop' || a === 'park') choices.lesson = a;
+  else if (a === 'pullin' || a === 'backin' || a === 'parallel') choices.bay = a;
   else if (a === 'left' || a === 'right' || a === 'straight') choices.route = a;
   if (a === 'start') {
     sim = newSim(); mode = 'drive'; spoken = ''; wheel.reset(); look = lookTo = pitch = 0; grabs.clear();
@@ -57,7 +66,7 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (keyMap[k]) { held.add(keyMap[k]); e.preventDefault(); }
   if (e.repeat) return;
-  if (k === 'q') signal('left'); if (k === 'e') signal('right');
+  if (k === 'q') signal('left'); if (k === 'e') signal('right'); if (k === 'r') shift();
   if (k === 'enter' && mode !== 'drive' && mode !== 'ending') act('start');
   if (k === 'escape') act('menu');
 });
@@ -70,6 +79,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-hold]').forEach(b => {
   b.addEventListener('contextmenu', e => e.preventDefault());
 });
 document.querySelectorAll<HTMLButtonElement>('[data-signal]').forEach(b => b.addEventListener('click', () => signal(b.dataset.signal as 'left' | 'right')));
+$('shift').addEventListener('click', shift);
 $('leave').addEventListener('click', () => act('menu'));
 
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
@@ -82,7 +92,7 @@ renderer.domElement.addEventListener('pointermove', e => {
   aim(e); const a = pick(); panel.setHover(a); renderer.domElement.style.cursor = a ? 'pointer' : 'grab';
   if (!drag || mode !== 'drive') return;
   if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) drag.moved = true;
-  lookTo = clamp(lookTo + (e.clientX - drag.x) * 0.006, -2, 2); pitch = clamp(pitch + (e.clientY - drag.y) * 0.004, -0.7, 0.5);
+  lookTo = clamp(lookTo + (e.clientX - drag.x) * 0.006, -2.7, 2.7); pitch = clamp(pitch + (e.clientY - drag.y) * 0.004, -0.7, 0.5);
   drag.x = e.clientX; drag.y = e.clientY;
 });
 renderer.domElement.addEventListener('pointerup', e => { aim(e); const a = pick(); if (a && !drag?.moved) act(a); drag = null; lookTo = 0; pitch = 0; });
@@ -148,6 +158,7 @@ function vrInput() {
     } else {
       if (h.side === 'right') out.gas = h.pad.buttons[0]?.value ?? 0; if (h.side === 'left') out.brake = h.pad.buttons[0]?.value ?? 0;
       const x = h.pad.axes[2] ?? 0; if (Math.abs(x) > 0.12 && Math.abs(x) > Math.abs(out.stick)) out.stick = -x;
+      if (hit(3)) shift();
       if (hit(4)) signal(h.side === 'left' ? 'left' : 'right');
       if (b[1] && !grabs.has(h)) { const w = handAngle(h); if (w.near) { grabs.set(h, { last: w.a, at: w.a - wheel.angle }); void h.pad.hapticActuators?.[0]?.pulse?.(0.4, 30); } }
       if (!b[1]) grabs.delete(h);
@@ -203,7 +214,8 @@ function frame(now: number) {
   } else {
     const want = ((held.has('left') ? 1 : 0) - (held.has('right') ? 1 : 0)) * steerCap(v.v);
     wheel.toward(want, dt * (want ? 0.9 : 1.6), FULL_LOCK);
-    const target = lookTo + (held.has('lookL') ? 1.25 : 0) - (held.has('lookR') ? 1.25 : 0);
+    // In reverse the look keys turn all the way round to the rear window
+    const far = v.gear === 'R' ? 2.45 : 1.25, target = clamp(lookTo + (held.has('lookL') ? far : 0) - (held.has('lookR') ? far : 0), -2.7, 2.7);
     look += (target - look) * Math.min(1, dt * 9); camera.rotation.set(pitch, look, 0, 'YXZ'); camera.position.set(0, 0, 0);
   }
 
@@ -212,16 +224,17 @@ function frame(now: number) {
   const paused = xr && renderer.xr.getSession()?.visibilityState !== 'visible';
   if (mode === 'drive' && !paused) {
     sim.advance(dt, { throttle: gas, brake, steer: wheel.value, gazeYaw: gaze });
-    if (sim.coach.line !== spoken) { spoken = sim.coach.line; sound.say(spoken); }
-    if (sim.monitor.end) mode = 'ending';
+    if (sim.line !== spoken) { spoken = sim.line; sound.say(spoken); }
+    if (sim instanceof ParkSim && sim.bumps !== bumps) { bumps = sim.bumps; sound.thud(); for (const h of hands) void h.pad?.hapticActuators?.[0]?.pulse?.(0.9, 140); }
+    if (sim.end) mode = 'ending';
   }
   // Fade out, park the car, then show the review: no sudden stop in the headset
   black = clamp(black + (mode === 'ending' ? dt * 4 : -dt * 3), 0, 1);
-  if (mode === 'ending' && black === 1) { mode = 'review'; document.body.dataset.mode = mode; wheel.reset(); grabs.clear(); panel.review(sim.monitor.review()); }
+  if (mode === 'ending' && black === 1) { mode = 'review'; document.body.dataset.mode = mode; wheel.reset(); grabs.clear(); panel.review(sim.review()); }
   (fade.material as THREE.MeshBasicMaterial).opacity = black; fade.visible = black > 0;
 
   const parked = mode === 'review';
-  car.position.set(parked ? LANE / 2 : v.x, 0, parked ? START_Z : v.z); car.rotation.y = parked ? 0 : v.yaw;
+  car.position.set(parked ? sim.start.x : v.x, 0, parked ? sim.start.z : v.z); car.rotation.y = parked ? 0 : v.yaw;
   roll += (clamp(v.latAccel * 0.004, -0.03, 0.03) - roll) * Math.min(1, dt * 6); nod += (clamp(v.accel * 0.003, -0.03, 0.02) - nod) * Math.min(1, dt * 6);
   cockpit.group.rotation.set(parked ? 0 : nod, 0, parked ? 0 : -roll);
   cockpit.wheel.rotation.z = wheel.angle; if (xr) poseGloves(dt);
@@ -231,12 +244,12 @@ function frame(now: number) {
   const on = mode === 'drive' && sim.signal !== 'off' && clock % 0.7 < 0.38; if (on !== tickOn) { tickOn = on; if (mode === 'drive') sound.tick(on); }
   const speed = mode === 'drive' || mode === 'ending' ? v.v : 0;
   cockpit.guide.visible = xr;
-  cockpit.update(speed, sim.signal, on, sim.monitor.entered && Math.abs(v.x) > 8 ? 35 : 30);
-  const line = mode === 'drive' ? sim.coach.line : ''; caption.set(xr ? line : '');
-  if (!xr) { $('say').textContent = line; $('mph').textContent = String(Math.round(speed / MPH)); document.body.dataset.signal = on ? sim.signal : 'off'; }
-  if (mode === 'menu') sim.traffic.step(dt, null);
-  trafficView.update(parked ? [] : sim.traffic.cars); town.update(clock, car.position.x, car.position.z, car.rotation.y);
-  sound.update(speed, gas, mode === 'drive', choices.rain);
+  cockpit.update(speed, sim.signal, on, sim.limit, mode === 'drive' ? v.gear : 'D', choices.lesson === 'park');
+  const line = mode === 'drive' ? sim.line : ''; caption.set(xr ? line : '');
+  if (!xr) { $('say').textContent = line; $('mph').textContent = String(Math.round(Math.abs(speed) / MPH)); $('shift').textContent = v.gear === 'R' ? 'Shift to drive' : 'Shift to reverse'; document.body.dataset.signal = on ? sim.signal : 'off'; }
+  if (mode === 'menu') sim.idle(dt);
+  trafficView.update(parked && !(sim instanceof ParkSim) ? [] : sim.cars); town.update(clock, car.position.x, car.position.z, car.rotation.y);
+  sound.update(Math.abs(speed), gas, mode === 'drive', choices.rain);
 
   cockpit.renderMirror(renderer, scene, [rig, panel.mesh, fade]);
   renderer.render(scene, camera);

@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { LANE, Route, STOP_LINE } from '../sim/layout';
+import { Bay, makeLot } from '../sim/lot';
 import { Review } from '../sim/monitor';
 import { RULES } from '../sim/rules';
+import { carCorners } from '../sim/traffic';
 import { FONT } from './geo';
 
-export interface Choices { route: Route; guided: boolean; rain: boolean; easy: boolean }
-export type Action = Route | 'guided' | 'rain' | 'easy' | 'start' | 'menu';
+export interface Choices { lesson: 'stop' | 'park'; bay: Bay; route: Route; guided: boolean; rain: boolean; easy: boolean }
+export type Action = Route | Bay | 'stop' | 'park' | 'guided' | 'rain' | 'easy' | 'start' | 'menu';
 interface Hit { x: number; y: number; w: number; h: number; action: Action }
 const W = 1400, H = 940, GREEN = '#00603e', DEEP = '#004a30', WHITE = '#ffffff', PALE = '#cfe6db', AMBER = '#ffc53d';
 
@@ -58,18 +60,22 @@ export class Panel {
   menu(ch: Choices, hint: string, vr: boolean) {
     this.redraw = () => {
       this.sign();
-      this.text('The two-way stop', 80, 142, 88, WHITE, 800);
-      this.wrap('You have a stop sign. Traffic on Peach Orchard Rd does not stop. Stop, look, and pull out safely.', 80, 212, 38, 1230, PALE);
-      this.text('Where to?', 80, 342, 38, WHITE, 800);
-      (['left', 'straight', 'right'] as Route[]).forEach((r, i) =>
-        this.button({ left: '←  Turn left', straight: '↑  Go straight', right: 'Turn right  →' }[r], r, 80 + i * 420, 368, 400, 112, ch.route === r));
+      const park = ch.lesson === 'park';
+      this.text('Georgia Drive', 80, 126, 72, WHITE, 800);
+      this.button('Two-way stop', 'stop', 80, 164, 610, 92, !park); this.button('Parking', 'park', 710, 164, 610, 92, park);
+      this.wrap(park ? 'Park in the green space, slowly and without touching anything. Take as many tries as you need. Hold the brake for two seconds to finish.'
+        : 'You have a stop sign. Traffic on Peach Orchard Rd does not stop. Stop, look, and pull out safely.', 80, 312, 36, 1230, PALE);
+      const pick: [Action, string, boolean][] = park
+        ? [['pullin', '1. Pull in', ch.bay === 'pullin'], ['backin', '2. Back in', ch.bay === 'backin'], ['parallel', '3. Parallel', ch.bay === 'parallel']]
+        : [['left', '←  Turn left', ch.route === 'left'], ['straight', '↑  Go straight', ch.route === 'straight'], ['right', 'Turn right  →', ch.route === 'right']];
+      pick.forEach(([a, t, on], i) => this.button(t, a, 80 + i * 420, 396, 400, 104, on));
       // Steering feel only matters when real hands turn the wheel
       const w = vr ? 400 : 610, gap = w + 20;
-      this.button(ch.guided ? 'Coach: talking' : 'Coach: silent', 'guided', 80, 522, w, 96, ch.guided);
-      this.button(ch.rain ? 'Weather: rain' : 'Weather: clear', 'rain', 80 + gap, 522, w, 96, ch.rain);
-      if (vr) this.button(ch.easy ? 'Wheel: easy' : 'Wheel: realistic', 'easy', 80 + gap * 2, 522, w, 96, ch.easy);
-      this.button('Start driving', 'start', 80, 662, 1240, 120, false, true);
-      this.wrap(hint, 80, 842, 32, 1240, PALE);
+      this.button(ch.guided ? 'Coach: talking' : 'Coach: silent', 'guided', 80, 522, w, 92, ch.guided);
+      this.button(ch.rain ? 'Weather: rain' : 'Weather: clear', 'rain', 80 + gap, 522, w, 92, ch.rain);
+      if (vr) this.button(ch.easy ? 'Wheel: easy' : 'Wheel: realistic', 'easy', 80 + gap * 2, 522, w, 92, ch.easy);
+      this.button('Start driving', 'start', 80, 650, 1240, 116, false, true);
+      this.wrap(hint, 80, 822, 32, 1240, PALE);
       this.tex.needsUpdate = true;
     };
     this.redraw();
@@ -79,8 +85,8 @@ export class Panel {
     this.redraw = () => {
       this.sign();
       const fixes = r.findings.filter(f => f.status === 'fix');
-      const title = r.end === 'crash' ? 'That would be a crash' : r.end === 'offroad' ? 'You left the road'
-        : r.passed ? 'Clean drive' : fixes.length ? `${fixes.length} ${fixes.length === 1 ? 'thing' : 'things'} to fix` : 'Safe, but a different route';
+      const title = r.end === 'crash' ? 'That would be a crash' : r.end === 'offroad' ? (r.lot ? 'You left the lot' : 'You left the road')
+        : r.passed ? (r.lot ? 'Parked perfectly' : 'Clean drive') : fixes.length ? `${fixes.length} ${fixes.length === 1 ? 'thing' : 'things'} to fix` : 'Safe, but a different route';
       this.text(title, 80, 128, 78, WHITE, 800);
       r.findings.forEach((f, i) => {
         const y = 196 + i * 100, rule = RULES[f.id], fix = f.status === 'fix', skip = f.status === 'skipped';
@@ -91,14 +97,37 @@ export class Panel {
         this.text(rule.cite + (rule.confirmed ? '' : ' *'), 168 + tw, y + 3, 23, PALE);
         this.wrap(f.detail, 150, y + 35, 25, 780, fix ? WHITE : PALE);
       });
-      this.map(r, 960, 172, 360, 560);
+      (r.lot ? this.lotMap : this.map).call(this, r, 960, 172, 360, 560);
       if (r.routeNote) this.wrap(r.routeNote, 80, 796, 25, 510, WHITE);
-      this.button('Drive again', 'start', 960, 762, 360, 84, false, true);
+      this.button(r.lot ? 'Park again' : 'Drive again', 'start', 960, 762, 360, 84, false, true);
       this.button('Change lesson', 'menu', 610, 762, 330, 84, false);
       this.text('* Summary only. Not yet checked against the official Georgia text.', 80, 892, 26, PALE);
       this.tex.needsUpdate = true;
     };
     this.redraw();
+  }
+
+  private pins(r: Review, x: number, y: number, w: number, h: number, X: (v: number) => number, Z: (v: number) => number) {
+    const c = this.c;
+    const used: [number, number][] = [];
+    for (const f of r.findings) if (f.status === 'fix' && f.at) {
+      let px = Math.min(x + w - 30, Math.max(x + 30, X(f.at[0]))); const py = Math.min(y + h - 30, Math.max(y + 30, Z(f.at[1])));
+      while (used.some(u => Math.hypot(u[0] - px, u[1] - py) < 44)) px += px > x + w - 80 ? -140 : 46;
+      used.push([px, py]); c.fillStyle = AMBER; c.beginPath(); c.arc(px, py, 21, 0, 7); c.fill(); this.text('!', px, py + 11, 32, '#1c1a10', 800, 'center');
+    }
+  }
+
+  /** Plan view of the parking space, the path taken and where the car ended up. */
+  private lotMap(r: Review, x: number, y: number, w: number, h: number) {
+    const c = this.c, lot = makeLot(r.lot!.bay), q = lot.spot, s = 20, X = (v: number) => x + w * 0.42 + (v - 3) * s, Z = (v: number) => y + h * 0.5 + (v - 20) * s;
+    const shape = (p: number[][], fill: string) => { c.fillStyle = fill; c.beginPath(); p.forEach(([a, b]) => c.lineTo(X(a), Z(b))); c.closePath(); c.fill(); };
+    c.save(); c.beginPath(); c.roundRect(x, y, w, h, 24); c.clip(); c.fillStyle = '#7fa257'; c.fillRect(x, y, w, h);
+    c.fillStyle = '#55585c'; c.fillRect(X(lot.minX), y, (lot.maxX - lot.minX) * s, h);
+    shape([[q.minX, q.minZ], [q.maxX, q.minZ], [q.maxX, q.maxZ], [q.minX, q.maxZ]], '#1f9254'); c.strokeStyle = WHITE; c.lineWidth = 4; c.stroke();
+    for (const k of lot.cars) shape(carCorners(k), '#9aa2a7');
+    shape(r.lot!.final, 'rgba(255,255,255,.92)');
+    c.strokeStyle = '#7fd4ff'; c.lineWidth = 6; c.lineJoin = c.lineCap = 'round'; c.beginPath(); r.path.forEach(p => c.lineTo(X(p[0]), Z(p[1]))); c.stroke();
+    this.pins(r, x, y, w, h, X, Z); c.restore();
   }
 
   /** Plan view of the drive with a numbered marker at each mistake. */
@@ -111,12 +140,7 @@ export class Panel {
     c.fillRect(x, Z(0) - 1.5, w / 2 - LANE * s, 3); c.fillRect(X(LANE), Z(0) - 1.5, w, 3);
     c.fillStyle = WHITE; c.fillRect(X(0.2), Z(STOP_LINE - 0.6), 17, 4); c.fillRect(X(-LANE), Z(-STOP_LINE), 17, 4);
     c.strokeStyle = '#7fd4ff'; c.lineWidth = 8; c.lineJoin = c.lineCap = 'round'; c.beginPath(); r.path.forEach(p => c.lineTo(X(p[0]), Z(p[1]))); c.stroke();
-    const used: [number, number][] = [];
-    for (const f of r.findings) if (f.status === 'fix' && f.at) {
-      let px = Math.min(x + w - 30, Math.max(x + 30, X(f.at[0]))); const py = Math.min(y + h - 30, Math.max(y + 30, Z(f.at[1])));
-      while (used.some(u => Math.hypot(u[0] - px, u[1] - py) < 44)) px += px > x + w - 80 ? -140 : 46;
-      used.push([px, py]); c.fillStyle = AMBER; c.beginPath(); c.arc(px, py, 21, 0, 7); c.fill(); this.text('!', px, py + 11, 32, '#1c1a10', 800, 'center');
-    }
+    this.pins(r, x, y, w, h, X, Z);
     c.restore();
   }
 }

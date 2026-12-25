@@ -1,7 +1,7 @@
 # Georgia Drive
 
 A driving lesson for Meta Quest 3 that runs in the headset's browser. It also works with a keyboard or on a phone.
-The first lesson is a two-way stop: stop at the line, look, yield, and pull out.
+Lessons: a two-way stop (stop at the line, look, yield, pull out) and parking (pull in, back in, parallel).
 
 ## Controls
 | | Quest | Keyboard |
@@ -10,6 +10,7 @@ The first lesson is a two-way stop: stop at the line, look, yield, and pull out.
 | Gas, brake | Right trigger, left trigger | W, S |
 | Signal left, right | X, A | Q, E |
 | Look | Turn your head | Hold J / L, or drag |
+| Reverse (parking) | Click a thumbstick | R |
 | Recenter view, leave lesson | Y, B | –, Esc |
 
 ## Run it
@@ -32,6 +33,8 @@ Georgia Code and the current DDS Drivers Manual, then set `confirmed: true` to r
 | Signal | On continuously for 100 ft before the main road | § 40-6-123 (secondary sources) |
 | Speed | Over the limit by more than 2 mph for one second | § 40-6-181; the margin is ours |
 | Lane | Not over the center line or right edge | §§ 40-6-40, 40-6-120 |
+| Distance from curb | 12 inches or less, right wheels, two-way road. The road test allows 18 | § 40-6-200, DDS road test page |
+| Look before backing | Head turned 60° or more within 3 seconds of backing | § 40-6-240; the test is ours |
 | Look left, right, left | Head turned 35° or more each way | Safe-driving habit |
 
 This is practice, not a replacement for supervised driving. It does not reproduce the DDS road test score.

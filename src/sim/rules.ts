@@ -5,13 +5,14 @@
  * environment could not open those sites, so summaries came from search excerpts. Compare each
  * with the source, then flip the flag. Unconfirmed items are marked in the lesson review.
  */
-export type RuleId = 'stop' | 'yield' | 'signal' | 'speed' | 'lane' | 'look';
+export type RuleId = 'stop' | 'yield' | 'signal' | 'speed' | 'lane' | 'look' | ParkRule;
+export type ParkRule = 'inside' | 'straight' | 'curb' | 'contact' | 'behind' | 'slow' | 'parkSignal';
 export interface Rule { title: string; text: string; kind: 'law' | 'habit'; cite: string; url: string; confirmed: boolean }
 
 const code = (article: number, s: string) =>
   `https://law.justia.com/codes/georgia/title-40/chapter-6/article-${article}/section-${s}/`;
 
-export const RULES: Record<RuleId, Rule> = {
+export const RULES = {
   stop: { title: 'Full stop at the line', kind: 'law', cite: 'O.C.G.A. § 40-6-72(b)', url: code(4, '40-6-72'), confirmed: false,
     text: 'Stop at the marked stop line. With no line, stop before the crosswalk.' },
   yield: { title: 'Yield before you go', kind: 'law', cite: 'O.C.G.A. § 40-6-72(b)', url: code(4, '40-6-72'), confirmed: false,
@@ -24,5 +25,17 @@ export const RULES: Record<RuleId, Rule> = {
     text: 'Drive on the right half of the road, and finish your turn in the correct lane.' },
   look: { title: 'Look left, right, left', kind: 'habit', cite: 'Safe-driving habit', url: '', confirmed: true,
     text: 'Turn your head to check left, right, then left again before pulling out.' },
+} as Record<RuleId, Rule>;
+const PARKING: Record<ParkRule, Rule> = {
+  inside: { title: 'Inside the space', kind: 'habit', cite: 'Good parking', url: '', confirmed: true, text: 'All four corners between the lines.' },
+  straight: { title: 'Parked straight', kind: 'habit', cite: 'Good parking', url: '', confirmed: true, text: 'In line with the space.' },
+  curb: { title: 'Close to the curb', kind: 'law', cite: 'O.C.G.A. § 40-6-200', url: 'https://law.justia.com/codes/georgia/title-40/chapter-6/article-10/part-1/section-40-6-200/', confirmed: false,
+    text: 'On a two-way road, park with the right wheels within 12 inches of the curb. The road test allows 18 inches.' },
+  contact: { title: 'No bumps', kind: 'habit', cite: 'Good parking', url: '', confirmed: true, text: 'Do not touch other cars or the curb.' },
+  behind: { title: 'Look before backing', kind: 'law', cite: 'O.C.G.A. § 40-6-240', url: code(11, '40-6-240'), confirmed: false,
+    text: 'Back up only when it is safe. Turn and look behind you before you move, not only at the camera.' },
+  slow: { title: 'Walking pace', kind: 'habit', cite: 'Safe-driving habit', url: '', confirmed: true, text: 'Under 10 mph in the lot and under 5 mph in reverse.' },
+  parkSignal: { title: 'Signal your move', kind: 'habit', cite: 'Safe-driving habit', url: '', confirmed: true, text: 'Signal toward the space before you turn or back in.' },
 };
+Object.assign(RULES, PARKING);
 export const RULE_ORDER: RuleId[] = ['stop', 'yield', 'look', 'signal', 'speed', 'lane'];

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { LANE, STOP_LINE } from '../sim/layout';
+import type { Lot } from '../sim/lot';
+import { AISLE, SPOT_Z } from '../sim/lot';
 import { canvasTexture, FONT, Parts } from './geo';
 
 let seed = 11;
@@ -21,13 +23,16 @@ export class Town {
   private sun = new THREE.DirectionalLight('#fff1d6', 2.9);
   private hemi = new THREE.HemisphereLight('#cfe6ff', '#8b8b78', 1.75);
   private road: THREE.MeshLambertMaterial;
+  private street = new THREE.Group();
+  /** Swaps the street for a parking area, or back again with null. Shadows need a refresh afterwards. */
+  showLot: (lot: Lot | null) => void;
   private clouds: THREE.Mesh;
   private rain: THREE.LineSegments;
   private fog = new THREE.Fog('#d3e6f2', 90, 330);
 
   constructor(scene: THREE.Scene) {
     scene.add(this.group); scene.fog = this.fog;
-    const g = this.group;
+    let g = this.group; // where the builders below put things
 
     this.sun.position.set(-60, 75, 70); this.sun.target.position.set(0, 0, 32);
     this.sun.castShadow = true;
@@ -61,7 +66,8 @@ export class Town {
     this.road = layer(2, { map: speckle('#6a6c70', ['#74767a', '#606266', '#7c7e81', '#585a5e'], 5200, 2) });
     const walk = layer(1, { map: speckle('#c9c4b8', ['#d2cdc2', '#bfbaae'], 1500, 3) });
     const white = layer(4, { color: '#f7f6f0' }), yellow = layer(4, { color: '#f2b632' });
-    flat(800, 800, 0, 0, grass);
+    const lawn = flat(800, 800, 0, 0, grass);
+    g.add(this.street); g = this.street;
     flat(LANE * 2 + 0.2, 260, 0, 0, this.road); flat(500, LANE * 2 + 0.2, 0, 0, this.road);
     const K = 7.1;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
@@ -158,17 +164,63 @@ export class Town {
     for (let z = 24; z < 135; z += 13) for (const s of [-1, 1]) for (const e of [-1, 1]) tree(s * (8.6 + rand()), e * (z + rand() * 5));
     for (let x = 64; x < 230; x += 15) for (const s of [-1, 1]) for (const e of [-1, 1]) tree(s * (x + rand() * 5), e * (10.5 + rand() * 2));
     for (let i = 0; i < 260; i++) { const a = rand() * 7, r = 45 + rand() * 190, x = Math.cos(a) * r, z = Math.sin(a) * r; if (Math.abs(x) > 31 && Math.abs(z) > 33) tree(x, z); }
-    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.26, 3.2, 6), new THREE.MeshLambertMaterial({ color: '#7b5a42' }), spots.length);
-    const crown = new Parts().add(new THREE.IcosahedronGeometry(1.9, 1), '#fff', 0, 4.3, 0).add(new THREE.IcosahedronGeometry(1.4, 1), '#e9f0d6', 0.9, 5.4, 0.5)
-      .add(new THREE.IcosahedronGeometry(1.3, 1), '#dfe8cc', -1, 5, -0.5).geometry();
-    const leaves = new THREE.InstancedMesh(crown, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), spots.length);
-    const m4 = new THREE.Matrix4(), tint = new THREE.Color();
-    spots.forEach(([x, z, s], i) => {
-      m4.makeRotationY(rand() * 6).scale(new THREE.Vector3(s, s, s)).setPosition(x, 0, z); leaves.setMatrixAt(i, m4);
-      leaves.setColorAt(i, tint.set(pick(['#6f9a48', '#7fa850', '#5f8a45', '#8db257', '#d9a0b4'])));
-      m4.makeScale(s, s, s).setPosition(x, 1.6 * s, z); trunk.setMatrixAt(i, m4);
-    });
-    trunk.castShadow = leaves.castShadow = true; g.add(trunk, leaves);
+    const plant = (spots: [number, number, number][]) => {
+      const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.26, 3.2, 6), new THREE.MeshLambertMaterial({ color: '#7b5a42' }), spots.length);
+      const crown = new Parts().add(new THREE.IcosahedronGeometry(1.9, 1), '#fff', 0, 4.3, 0).add(new THREE.IcosahedronGeometry(1.4, 1), '#e9f0d6', 0.9, 5.4, 0.5)
+        .add(new THREE.IcosahedronGeometry(1.3, 1), '#dfe8cc', -1, 5, -0.5).geometry();
+      const leaves = new THREE.InstancedMesh(crown, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), spots.length);
+      const m4 = new THREE.Matrix4(), tint = new THREE.Color();
+      spots.forEach(([x, z, s], i) => {
+        m4.makeRotationY(rand() * 6).scale(new THREE.Vector3(s, s, s)).setPosition(x, 0, z); leaves.setMatrixAt(i, m4);
+        leaves.setColorAt(i, tint.set(pick(['#6f9a48', '#7fa850', '#5f8a45', '#8db257', '#d9a0b4'])));
+        m4.makeScale(s, s, s).setPosition(x, 1.6 * s, z); trunk.setMatrixAt(i, m4);
+      });
+      trunk.castShadow = leaves.castShadow = true; g.add(trunk, leaves);
+    };
+    plant(spots);
+
+    let lotGroup: THREE.Group | null = null;
+    this.showLot = lot => {
+      if (lotGroup) {
+        this.group.remove(lotGroup);
+        lotGroup.traverse(o => {
+          if (!(o instanceof THREE.Mesh)) return;
+          o.geometry.dispose(); if (o instanceof THREE.InstancedMesh) o.dispose();
+          if (o.material.map && o.material !== this.road && o.material !== walk) { o.material.map.dispose(); o.material.dispose(); }
+        });
+      }
+      lotGroup = null; this.street.visible = !lot; lawn.position.y = lot ? -0.03 : 0; lawn.updateMatrix(); if (!lot) return;
+      this.group.add((g = lotGroup = new THREE.Group())); seed = 23;
+      const { minX, maxX, spot: s } = lot, z = SPOT_Z, mid = (minX + maxX) / 2, parallel = lot.bay === 'parallel', p = new Parts(), trees: [number, number, number][] = [];
+      flat(maxX - minX + 0.2, 90, mid, z, this.road);
+      for (const e of [-1, 1]) {
+        const x = e < 0 ? minX : maxX;
+        p.box(0.18, 0.15, 90, '#d8d4ca', x + e * 0.12, 0.06, z); flat(2.4, 90, x + e * 1.4, z, walk);
+        for (let k = -4; k <= 4; k++) trees.push([x + e * (4.6 + rand()), z + k * 10.5 + rand() * 3, 0.75 + rand() * 0.4]);
+        for (const k of [-27, 0, 27]) p.box(0.14, 6, 0.14, '#4d5659', x + e * 1.9, 3, z + k + 5).box(1.5, 0.1, 0.3, '#4d5659', x + e * 1.3, 6, z + k + 5);
+      }
+      if (parallel) {
+        flat(0.12, 90, 0, z, yellow);
+        for (const e of [-1, 1]) for (const k of [-17, -10.5, -3.35, 3.35, 10.5, 17]) { const x = e > 0 ? (s.minX + s.maxX) / 2 : -AISLE - 1.3; flat(e > 0 ? 2.9 : 2.4, 0.1, x, z + k, white); flat(0.1, 1.2, e * AISLE, z + k, white); }
+      } else for (const e of [-1, 1]) for (let k = -6; k <= 7; k++) flat(5.5, 0.1, e * (AISLE + 2.75), z + (k - 0.5) * 2.9, white);
+      // The target space
+      const paint = canvasTexture(256, 256, c => { c.fillStyle = 'rgba(34,150,84,.72)'; c.fillRect(0, 0, 256, 256); c.fillStyle = '#fff'; c.font = `800 170px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('P', 128, 140); });
+      const pad = new THREE.Mesh(new THREE.PlaneGeometry(s.maxX - s.minX - 0.1, s.maxZ - s.minZ - 0.1).rotateX(-Math.PI / 2), layer(3, { map: paint, transparent: true }));
+      pad.position.set((s.minX + s.maxX) / 2, 0, z); g.add(pad);
+      // Shops around the edge
+      const shop = (x: number, zz: number, w: number, ry: number, name: string) => {
+        const c = Math.cos(ry), q = Math.sin(ry), put = (bw: number, bh: number, bd: number, col: string, lx: number, ly: number, lz: number, rx = 0) => p.box(bw, bh, bd, col, x + lx * c + lz * q, ly, zz - lx * q + lz * c, rx, ry, 0);
+        put(w, 5, 9, pick(siding), 0, 2.5, 0); put(w + 0.4, 0.5, 9.4, pick(roofs), 0, 5.2, 0); put(w - 1, 2.5, 0.1, '#5f7f92', 0, 1.6, 4.52); put(1.6, 2.6, 0.14, '#2f3b42', w * 0.2, 1.3, 4.54);
+        put(w - 0.6, 0.12, 1.7, pick(['#b8432f', '#2f6f4f', '#2f5f8f', '#d9a441']), 0, 3.15, 5.2, 0.3);
+        board(w * 0.62, w * 0.1, x + q * 4.55, 4.3, zz + c * 4.55, ry, plate(1024, 165, '#fff', '#2b2e33', [[name, 104, 92]]));
+      };
+      ['Peach Market', 'Books & Tea', 'Magnolia Bakery', 'Hardware'].forEach((n, i) => shop(maxX + 13, z - 33 + i * 20, 17, -Math.PI / 2, n));
+      ['Laundry', 'Pine Pharmacy', 'Bike Repair', 'Diner'].forEach((n, i) => shop(minX - 13, z - 33 + i * 20, 17, Math.PI / 2, n));
+      shop(mid, z - 54, 24, 0, 'Dogwood Grocery');
+      for (let i = 0; i < 90; i++) { const a = rand() * 7, d = 75 + rand() * 120; trees.push([Math.cos(a) * d, z + Math.sin(a) * d, 0.8 + rand() * 0.6]); }
+      const built = p.mesh(); built.castShadow = built.receiveShadow = true; g.add(built); plant(trees);
+    };
+    g = this.group;
 
     const puffs = new Parts();
     for (let i = 0; i < 16; i++) {

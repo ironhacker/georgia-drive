@@ -34,6 +34,11 @@ export class Sound {
     o.type = 'square'; o.frequency.value = high ? 1500 : 1150; g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
     o.connect(g).connect(this.ctx.destination); o.start(); o.stop(t + 0.04);
   }
+  thud() {
+    if (!this.ctx) return;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain(), t = this.ctx.currentTime; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.2);
+    g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25); o.connect(g).connect(this.ctx.destination); o.start(); o.stop(t + 0.26);
+  }
   say(text: string) {
     const s = window.speechSynthesis;
     if (!s || !text) return;

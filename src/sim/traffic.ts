@@ -1,7 +1,7 @@
 import { LANE, MAIN_LIMIT } from './layout';
-import { HALF_WIDTH, Vehicle } from './vehicle';
+import { HALF_WIDTH, overlap, Vehicle } from './vehicle';
 
-export interface TrafficCar { id: number; dir: 1 | -1; x: number; z: number; v: number; look: number; braking: boolean }
+export interface TrafficCar { id: number; dir: 1 | -1; x: number; z: number; v: number; look: number; braking: boolean; /** Heading, for parked cars. */ yaw?: number }
 
 const LEN = 4.6, SPAWN = 175, GONE = 200;
 // Cars arrive in groups; the pause between groups is a comfortable gap in both directions.
@@ -77,20 +77,13 @@ export class Traffic {
     this.cars = this.cars.filter(c => Math.abs(c.x) < GONE);
   }
 
-  /** Separating-axis test between the learner's car and each traffic car. */
   hit(p: Vehicle): TrafficCar | null {
-    const pc = p.corners();
-    const axes = [[1, 0], [0, 1], [-Math.sin(p.yaw), -Math.cos(p.yaw)], [Math.cos(p.yaw), -Math.sin(p.yaw)]];
-    for (const c of this.cars) {
-      if (Math.abs(c.x - p.x) > 7 || Math.abs(c.z - p.z) > 7) continue;
-      const cc = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([i, j]) => [c.x + (i * LEN) / 2, c.z + j * HALF_WIDTH]);
-      const apart = axes.some(([ax, az]) => {
-        const f = (q: number[]) => q[0] * ax + q[1] * az;
-        const P = pc.map(f), C = cc.map(f);
-        return Math.max(...P) < Math.min(...C) || Math.max(...C) < Math.min(...P);
-      });
-      if (!apart) return c;
-    }
-    return null;
+    return this.cars.find(c => Math.abs(c.x - p.x) < 7 && Math.abs(c.z - p.z) < 7 && overlap(p.corners(), carCorners(c))) ?? null;
   }
+}
+
+export function carCorners(c: TrafficCar) {
+  const turned = Math.abs(Math.sin(c.yaw ?? Math.PI / 2)) < 0.5, l = LEN / 2; // cars sit square to the axes
+  const hx = turned ? HALF_WIDTH : l, hz = turned ? l : HALF_WIDTH;
+  return [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([i, j]) => [c.x + i * hx, c.z + j * hz]);
 }

@@ -41,7 +41,7 @@ export class TrafficView {
     const m = new THREE.Matrix4(), c = new THREE.Color(), n = Math.min(cars.length, MAX);
     for (let i = 0; i < n; i++) {
       const k = cars[i];
-      m.makeRotationY(k.dir > 0 ? 0 : Math.PI).setPosition(k.x, 0, k.z);
+      m.makeRotationY(k.yaw !== undefined ? k.yaw + Math.PI / 2 : k.dir > 0 ? 0 : Math.PI).setPosition(k.x, 0, k.z);
       for (const s of this.sets) s.setMatrixAt(i, m);
       this.sets[0].setColorAt(i, c.set(COLORS[Math.floor(k.look * COLORS.length)]));
       this.brake.setColorAt(i, c.set(k.braking ? '#ff2a1a' : '#6d1712'));

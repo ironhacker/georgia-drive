@@ -1,11 +1,12 @@
 import { FT, LANE, MAIN_LIMIT, MPH, Route, SIDE_LIMIT, Signal, STOP_LINE } from './layout';
+import type { Bay } from './lot';
 import { RULE_ORDER, RuleId } from './rules';
 import { FRONT, HALF_WIDTH, Vehicle } from './vehicle';
 
 export type Status = 'pass' | 'fix' | 'skipped';
 export interface Finding { id: RuleId; status: Status; detail: string; at?: [number, number] }
 export type End = 'complete' | 'crash' | 'offroad';
-export interface Review { end: End; findings: Finding[]; path: [number, number][]; passed: boolean; routeNote: string }
+export interface Review { end: End; findings: Finding[]; path: [number, number][]; passed: boolean; routeNote: string; lot?: { bay: Bay; final: [number, number][] } }
 
 const LOOK_ANGLE = (35 * Math.PI) / 180, LOOK_HOLD = 0.25;
 const SPEED_MARGIN = 2 * MPH, STOPPED = 0.05;
@@ -134,7 +135,7 @@ export class Monitor {
   review(): Review {
     const signal = this.signalProblem();
     if (signal) this.problems.set('signal', { detail: signal, at: this.turnPoint! });
-    const good: Record<RuleId, string> = {
+    const good: Partial<Record<RuleId, string>> = {
       stop: 'Complete stop behind the line.', yield: 'Nobody had to brake hard for you.', look: 'You checked left, right, left.',
       signal: (this.exit ?? this.route) === 'straight' ? 'No signal needed going straight.' : 'Signal on in plenty of time.',
       speed: 'Within the limit throughout.', lane: 'Stayed in the correct lane.',
@@ -143,7 +144,7 @@ export class Monitor {
       const p = this.problems.get(id);
       if (p) return { id, status: 'fix', ...p };
       const reached = this.entered || id === 'speed' || id === 'lane';
-      return reached ? { id, status: 'pass', detail: good[id] } : { id, status: 'skipped', detail: 'Not reached this time.' };
+      return reached ? { id, status: 'pass', detail: good[id]! } : { id, status: 'skipped', detail: 'Not reached this time.' };
     });
     const routeNote = this.exit && this.exit !== this.route
       ? `You were asked to ${this.route === 'straight' ? 'go straight' : `turn ${this.route}`}. Missing a turn is fine: never swerve to fix it.` : '';

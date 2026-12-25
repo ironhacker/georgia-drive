@@ -14,7 +14,8 @@ export class Vehicle {
   x = LANE / 2; z = START_Z;
   /** Heading: 0 faces -Z, positive turns left (same sense as three.js rotation.y). */
   yaw = 0;
-  v = 0; // forward speed
+  v = 0; // forward speed, negative in reverse
+  gear: 'D' | 'R' = 'D';
   vLat = 0; // sideways speed, left positive
   yawRate = 0;
   accel = 0; latAccel = 0;
@@ -25,13 +26,15 @@ export class Vehicle {
   step(dt: number, p: Pedals) {
     const throttle = clamp(p.throttle, 0, 1), brake = clamp(p.brake, 0, 1);
     const delta = clamp(p.steer, -1, 1) * MAX_ROAD_WHEEL;
-    const v = this.v, mu = this.grip;
+    // Work in the direction of the selected gear, then flip the sign back at the end
+    const dir = this.gear === 'R' ? -1 : 1, v = this.v * dir, mu = this.grip;
 
     const fzF = M * clamp((G * B - this.accel * H) / L, 1, G);
     const fzR = M * G - fzF;
 
     let drive = throttle * Math.min(5200, 95000 / Math.max(v, 1));
     if (brake < 0.05 && v < 1.8) drive += 1500 * (1 - v / 1.8); // automatic gearbox creep
+    if (dir < 0) drive *= clamp((4.5 - v) / 1.5, 0, 1); // reverse is a slow gear
     drive = Math.min(drive, mu * fzF);
     const braking = brake * brake * 0.4 + brake * 0.6; // gentle first bite
     const bF = Math.min(braking * 0.68 * M * G, mu * fzF); // ABS holds each axle at the limit
@@ -41,8 +44,8 @@ export class Vehicle {
     const ax = (drive - bF - bR - resist) / M;
     let next = v + ax * dt;
     if (next <= 0 && drive < bF + bR + 180) next = 0;
-    this.v = Math.max(0, next);
-    const measured = (this.v - v) / dt;
+    next = Math.max(0, next); this.v = next * dir || 0;
+    const measured = ((next - v) / dt) * dir;
     this.accel += (measured - this.accel) * Math.min(1, dt * 12);
 
     // Below walking pace tyres roll without slip; blend to the dynamic model above it.
@@ -75,6 +78,9 @@ export class Vehicle {
     this.z += (-c * this.v + s * lat) * dt;
   }
 
+  /** Puts the car back to an earlier pose at rest, for example after a bump. */
+  settle(x: number, z: number, yaw: number) { this.x = x; this.z = z; this.yaw = yaw; this.v = this.vLat = this.yawRate = 0; }
+
   /** World point `f` metres ahead of and `r` metres right of the centre of mass. */
   point(f: number, r: number): [number, number] {
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
@@ -88,4 +94,13 @@ export class Vehicle {
     const c = this.corners(), xs = c.map(p => p[0]), zs = c.map(p => p[1]);
     return { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
   }
+}
+
+/** Separating-axis test between two rectangles given as corners in order. */
+export function overlap(a: number[][], b: number[][]) {
+  return ![a, b].some(q => [0, 1].some(i => {
+    const nx = q[i + 1][0] - q[i][0], nz = q[i + 1][1] - q[i][1], f = (p: number[]) => p[0] * nx + p[1] * nz;
+    const A = a.map(f), B = b.map(f);
+    return Math.max(...A) < Math.min(...B) || Math.max(...B) < Math.min(...A);
+  }));
 }
