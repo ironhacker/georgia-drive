@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MPH, Signal } from '../sim/layout';
-import { FONT, Parts } from './geo';
+import { canvasTexture, FONT, Parts } from './geo';
 
 /** Driver's eye, in car space. US cars seat the driver on the left. */
 export const EYE = new THREE.Vector3(-0.38, 1.22, 0.05);
@@ -13,6 +13,8 @@ export class Cockpit {
   /** Tilted frame the wheel spins in; hands are measured against it. */
   wheelFrame = new THREE.Group();
   wheel = new THREE.Group();
+  /** Controller reminder on the center screen, shown in VR. */
+  guide: THREE.Mesh;
   private mirrors: Mirror[] = []; private turn = 0;
   private ctx: CanvasRenderingContext2D; private tex: THREE.CanvasTexture; private shown = '';
 
@@ -44,6 +46,15 @@ export class Cockpit {
     this.wheel.add(w.mesh());
     this.wheelFrame.position.set(EYE.x, 0.86, -0.45); this.wheelFrame.rotation.x = -0.42; this.wheelFrame.add(this.wheel);
     this.group.add(this.wheelFrame);
+
+    const guide = canvasTexture(560, 300, c => {
+      c.fillStyle = '#0c1013'; c.fillRect(0, 0, 560, 300); c.textBaseline = 'middle';
+      [['Thumbstick', 'Steer'], ['Right trigger', 'Gas'], ['Left trigger', 'Brake'], ['X  /  A', 'Signal'], ['B', 'Leave']].forEach(([k, t], i) => {
+        c.font = `600 34px ${FONT}`; c.fillStyle = '#b9c8c0'; c.fillText(k, 28, 40 + i * 56); c.font = `800 38px ${FONT}`; c.fillStyle = '#fff'; c.fillText(t, 340, 40 + i * 56);
+      });
+    });
+    this.guide = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.15), new THREE.MeshBasicMaterial({ map: guide }));
+    this.guide.position.set(0, 0.86, -0.633); this.group.add(this.guide);
 
     // Instruments
     const c = document.createElement('canvas'); c.width = 512; c.height = 144; this.ctx = c.getContext('2d')!;

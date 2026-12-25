@@ -33,7 +33,7 @@ const choices: Choices = { route: 'right', guided: true, rain: false };
 let mode: Mode = 'menu', sim: Sim, black = 0, spoken = '', attempt = Math.floor(Math.random() * 1000);
 const newSim = () => new Sim({ ...choices, seed: ++attempt });
 const hint = () => renderer.xr.isPresenting
-  ? 'Grip the wheel to steer. Right trigger: gas. Left trigger: brake. X: left signal. A: right signal. Y: recenter. B: leave lesson.'
+  ? 'Thumbstick: steer. Right trigger: gas. Left trigger: brake. X: left signal. A: right signal. Y: recenter. B: leave lesson.'
   : touch ? 'Use the on-screen pedals and wheel buttons. Hold Look to check for traffic.'
     : 'W gas, S brake, A and D steer, Q and E signal, hold J or L to look left or right, Esc to leave. Or drag to look.';
 
@@ -117,7 +117,7 @@ function vrInput() {
       const a = pick(); hot ??= a; if (a && hit(0)) { act(a); h.was = b; continue; }
     } else {
       if (h.side === 'right') out.gas = h.pad.buttons[0]?.value ?? 0; if (h.side === 'left') out.brake = h.pad.buttons[0]?.value ?? 0;
-      const x = h.pad.axes[2] ?? 0; if (Math.abs(x) > 0.12) out.stick = -x;
+      const x = h.pad.axes[2] ?? 0; if (Math.abs(x) > 0.12 && Math.abs(x) > Math.abs(out.stick)) out.stick = -x;
       if (hit(4)) signal(h.side === 'left' ? 'left' : 'right');
       if (hit(1)) { const w = handAngle(h); if (w.near) { grabs.set(h, w.a); void h.pad.hapticActuators?.[0]?.pulse?.(0.4, 30); } }
       if (!b[1]) grabs.delete(h);
@@ -153,6 +153,8 @@ addEventListener('resize', resize);
 
 // ---- Frame loop ----
 let steer = 0, last = 0, tickOn = false, clock = 0, roll = 0, nod = 0;
+/** Most steering a stick or key may ask for: full at walking pace, less as speed rises, so the car isn't twitchy. */
+const steerCap = (v: number) => Math.min(0.7, Math.atan(11 / Math.max(v * v, 1)) / 0.611);
 function frame(now: number) {
   const dt = Math.min((now - last) / 1000 || 0, 0.05); last = now; clock += dt;
   const xr = renderer.xr.isPresenting, v = sim.vehicle;
@@ -161,12 +163,13 @@ function frame(now: number) {
   let gas = held.has('gas') ? 0.55 : 0, brake = held.has('brake') ? 0.5 : 0;
   if (xr) {
     const i = vrInput(); gas = i.gas; brake = i.brake;
-    if (grabs.size) steer += i.turn / WHEEL_TURN;
-    else if (i.stick) steer += (i.stick * Math.abs(i.stick) * 0.75 - steer) * Math.min(1, dt * 5);
-    else steer *= Math.exp(-dt * Math.min(v.v, 6) * 0.6); // tyres pull the wheel straight as you move
+    // The stick always wins, so a stray squeeze can't take over. Turning the wheel by hand is optional.
+    if (i.stick || !grabs.size) {
+      const push = Math.max(0, Math.abs(i.stick) - 0.12) / 0.88, want = Math.sign(i.stick) * push ** 1.6 * steerCap(v.v);
+      steer += clamp(want - steer, -dt * 1.3, dt * 1.3);
+    } else steer += i.turn / WHEEL_TURN;
   } else {
-    // Keys are on or off, so cap the angle to what the tyres can use at this speed
-    const cap = Math.min(0.62, Math.atan(11 / Math.max(v.v * v.v, 1)) / 0.611), want = ((held.has('left') ? 1 : 0) - (held.has('right') ? 1 : 0)) * cap;
+    const want = ((held.has('left') ? 1 : 0) - (held.has('right') ? 1 : 0)) * steerCap(v.v);
     const rate = dt * (want ? 0.9 : 1.6); steer += clamp(want - steer, -rate, rate);
     const target = lookTo + (held.has('lookL') ? 1.25 : 0) - (held.has('lookR') ? 1.25 : 0);
     look += (target - look) * Math.min(1, dt * 9); camera.rotation.set(pitch, look, 0, 'YXZ'); camera.position.set(0, 0, 0);
@@ -196,6 +199,7 @@ function frame(now: number) {
 
   const on = mode === 'drive' && sim.signal !== 'off' && clock % 0.7 < 0.38; if (on !== tickOn) { tickOn = on; if (mode === 'drive') sound.tick(on); }
   const speed = mode === 'drive' || mode === 'ending' ? v.v : 0;
+  cockpit.guide.visible = xr;
   cockpit.update(speed, sim.signal, on, sim.monitor.entered && Math.abs(v.x) > 8 ? 35 : 30);
   const line = mode === 'drive' ? sim.coach.line : ''; caption.set(xr ? line : '');
   if (!xr) { $('say').textContent = line; $('mph').textContent = String(Math.round(speed / MPH)); document.body.dataset.signal = on ? sim.signal : 'off'; }
