@@ -1,3 +1,6 @@
+import '@fontsource/overpass/latin-600.css';
+import '@fontsource/overpass/latin-700.css';
+import '@fontsource/overpass/latin-800.css';
 import * as THREE from 'three';
 import { MPH } from './sim/layout';
 import { ParkSim } from './sim/parking';
@@ -57,11 +60,16 @@ async function checkUpdate() {
   if (update && mode === 'menu') showMenu();
 }
 setInterval(checkUpdate, 60000);
+/** VR is closed first: reloading a page while its VR session is open can leave a headset stuck on a blank screen. */
+async function leaveAndLoad() {
+  const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+  await wait(150); await Promise.race([renderer.xr.getSession()?.end().catch(() => {}), wait(1500)]); loadUpdate(update);
+}
 
 function act(a: Action) {
   sound.start();
   if (updating) return;
-  if (a === 'update') { updating = true; showMenu(); setTimeout(loadUpdate, 150, update); return; }
+  if (a === 'update') { updating = true; showMenu(); void leaveAndLoad(); return; }
   if (a === 'guided' || a === 'rain' || a === 'easy') choices[a] = !choices[a];
   else if (a === 'stop' || a === 'park') choices.lesson = a;
   else if (a === 'pullin' || a === 'backin' || a === 'parallel') choices.bay = a;
@@ -201,8 +209,6 @@ async function enterVR() {
   } catch { $('note').textContent = 'VR could not start here. Open this page directly in the Quest browser.'; }
 }
 vr.addEventListener('click', enterVR);
-// Some browsers carry VR over to the reloaded page after an update. Elsewhere this never fires.
-navigator.xr?.addEventListener?.('sessiongranted' as 'devicechange', () => { if (!renderer.xr.isPresenting) void enterVR(); });
 
 function resize() {
   if (renderer.xr.isPresenting) return;

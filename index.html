@@ -5,7 +5,6 @@
 <title>Georgia Drive</title>
 <meta name="claude:search" content="A 3D driving lesson for new drivers in Georgia. You drive up to a two-way stop, stop, check traffic and pull out, with a coach talking you through it. A parking lesson covers pulling in, backing in and parallel parking. A road-sign style review then shows each rule you kept or missed. Driving simulator, stop sign practice, learner driver game, VR for Quest.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@600;700;800&display=swap">
 <style>
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden;background:#3f8fd6;color:#fff;font:600 16px/1.35 Overpass,"Helvetica Neue",Arial,sans-serif;overscroll-behavior:none}
@@ -35,6 +34,15 @@ button:focus-visible{outline:3px solid #ffc53d;outline-offset:2px}
 </head>
 <body>
 <div id="loading">Loading the road…</div>
+<script>
+// Say what went wrong instead of leaving a blank page
+(function () {
+  function fail(why) { var l = document.getElementById('loading'); if (l) l.textContent = 'The game did not load. Refresh the page to try again. (' + why + ')'; }
+  addEventListener('error', function (e) { fail(e.message || 'a file is missing'); }, true);
+  addEventListener('unhandledrejection', function (e) { fail(String(e.reason)); });
+  setTimeout(fail, 20000, 'too slow');
+})();
+</script>
 <button id="vr" hidden>Enter VR</button>
 <div id="hud"><div id="speed"><span id="mph">0</span>mph</div><p id="say" aria-live="polite"></p><button id="leave">Leave</button></div>
 <div id="pads">
