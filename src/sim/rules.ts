@@ -5,8 +5,8 @@
  * environment could not open those sites, so summaries came from search excerpts. Compare each
  * with the source, then flip the flag. Unconfirmed items are marked in the lesson review.
  */
-export type RuleId = 'stop' | 'yield' | 'signal' | 'speed' | 'lane' | 'look' | ParkRule;
-export type ParkRule = 'inside' | 'straight' | 'curb' | 'contact' | 'behind' | 'slow' | 'parkSignal';
+export type RuleId = 'stop' | 'yield' | 'signal' | 'speed' | 'lane' | 'look' | YardRule;
+export type YardRule = 'lines' | 'backStraight' | 'distance' | 'turned' | 'moves' | 'shoulder' | 'inside' | 'straight' | 'curb' | 'contact' | 'behind' | 'slow' | 'parkSignal';
 export interface Rule { title: string; text: string; kind: 'law' | 'habit'; cite: string; url: string; confirmed: boolean }
 
 const code = (article: number, s: string) =>
@@ -26,7 +26,14 @@ export const RULES = {
   look: { title: 'Look left, right, left', kind: 'habit', cite: 'Safe-driving habit', url: '', confirmed: true,
     text: 'Turn your head to check left, right, then left again before pulling out.' },
 } as Record<RuleId, Rule>;
-const PARKING: Record<ParkRule, Rule> = {
+const ROAD_TEST = 'https://dds.georgia.gov/node/33631';
+const YARD: Record<YardRule, Rule> = {
+  lines: { title: 'Between the lines', kind: 'habit', cite: 'Georgia road test', url: ROAD_TEST, confirmed: false, text: 'Do not cross the boundary lines. The 12 ft lane width is ours.' },
+  backStraight: { title: 'Straight and steady', kind: 'habit', cite: 'Georgia road test', url: ROAD_TEST, confirmed: false, text: 'Back up as straight as you can.' },
+  distance: { title: 'Back up 50 feet', kind: 'habit', cite: 'Georgia road test', url: ROAD_TEST, confirmed: false, text: 'Back up about 50 feet at a slow speed, no more than 10 mph.' },
+  turned: { title: 'Facing the other way', kind: 'habit', cite: 'Georgia road test', url: ROAD_TEST, confirmed: false, text: 'Turn the car around in a narrow space and finish on the right side. The 30 ft street width is ours.' },
+  moves: { title: 'Three moves', kind: 'habit', cite: 'Georgia road test', url: ROAD_TEST, confirmed: false, text: 'Forward, back, forward.' },
+  shoulder: { title: 'Check before you turn', kind: 'habit', cite: 'Safe-driving habit', url: '', confirmed: true, text: 'Look over your left shoulder before you swing across the street.' },
   inside: { title: 'Inside the space', kind: 'habit', cite: 'Good parking', url: '', confirmed: true, text: 'All four corners between the lines.' },
   straight: { title: 'Parked straight', kind: 'habit', cite: 'Good parking', url: '', confirmed: true, text: 'In line with the space.' },
   curb: { title: 'Close to the curb', kind: 'law', cite: 'O.C.G.A. § 40-6-200', url: 'https://law.justia.com/codes/georgia/title-40/chapter-6/article-10/part-1/section-40-6-200/', confirmed: false,
@@ -37,5 +44,5 @@ const PARKING: Record<ParkRule, Rule> = {
   slow: { title: 'Walking pace', kind: 'habit', cite: 'Safe-driving habit', url: '', confirmed: true, text: 'Under 10 mph in the lot and under 5 mph in reverse.' },
   parkSignal: { title: 'Signal your move', kind: 'habit', cite: 'Safe-driving habit', url: '', confirmed: true, text: 'Signal toward the space before you turn or back in.' },
 };
-Object.assign(RULES, PARKING);
+Object.assign(RULES, YARD);
 export const RULE_ORDER: RuleId[] = ['stop', 'yield', 'look', 'signal', 'speed', 'lane'];

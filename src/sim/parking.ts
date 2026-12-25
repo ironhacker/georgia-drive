@@ -1,97 +1,38 @@
-import { MPH, Signal } from './layout';
-import { Bay, CAR_GAP, Lot, makeLot, SPOT_Z } from './lot';
-import { End, Finding, Review } from './monitor';
-import { ParkRule } from './rules';
-import { Input, Lesson, STEP } from './sim';
-import { carCorners } from './traffic';
-import { overlap, Vehicle } from './vehicle';
+import { CAR_GAP, SPOT_Z } from './lot';
+import { Review } from './monitor';
+import { YardRule } from './rules';
+import { DEG, RADIUS, REACT, YardOptions, YardSim } from './yard';
 
-const DEG = Math.PI / 180, INCH = 0.0254;
+const INCH = 0.0254;
 /** Center of mass position beside the space at which to start each turn, in metres past the space's center. */
 const TURN_IN = 3.1, BACK_FROM = -6, PARALLEL_FROM = -6;
-/** Turning radius of the rear axle at full lock, and how far ahead a cue has to come for a person to act on it. */
-const LEFT_GAP = 6, RADIUS = 3.86, REACT = 1.2;
+/** Inches to leave at the curb when swinging in. */
+const LEFT_GAP = 6;
 /** Angle at which to bring the wheel back. Any sooner and the car stays crooked. */
 const UNWIND_AT = 12;
 
-/** Practice parking in one space. Bumps are recorded, not fatal: the learner can pull out and correct. */
-export class ParkSim implements Lesson {
-  vehicle: Vehicle; lot: Lot; signal: Signal = 'off'; time = 0; line = ''; end: End | null = null; readonly limit = 10;
-  /** Goes up by one at every bump, for sound and vibration. */
-  bumps = 0;
-  private acc = 0; private said = new Set<string>(); private path: [number, number][] = []; private lastPath = -1;
-  private problems = new Map<ParkRule, { detail: string; at: [number, number] }>();
-  private signaled = false; private committed = false; private reversed = false; private lookedBack = -9; private backing = false; private fast = 0; private touching = false; private maxYaw = 0;
-  private tip = ''; private tipAt = 0; private aligned = false; private restart = false; private shuffled = false; private deep = false; private asked = ''; private retried = false;
+/** Practice parking in one space. */
+export class ParkSim extends YardSim {
+  private signaled = false; private committed = false; private maxYaw = 0;
+  private aligned = false; private restart = false; private shuffled = false; private deep = false; private retried = false;
 
-  constructor(public options: { bay: Bay; rain: boolean; guided: boolean; /** How to select Park on this device. */ parkHow?: string }) {
-    this.lot = makeLot(options.bay); this.vehicle = new Vehicle(options.rain ? 0.5 : 0.9);
-    this.vehicle.settle(this.lot.start.x, this.lot.start.z, 0);
-    this.say('start', { pullin: 'Park nose first in the green space on your right.', backin: 'Back into the green space on your right.', parallel: 'Parallel park in the green space on your right.' }[options.bay] +
+  constructor(options: YardOptions) {
+    super(options);
+    this.say('start', { pullin: 'Park nose first in the green space on your right.', backin: 'Back into the green space on your right.', parallel: 'Parallel park in the green space on your right.' }[options.bay as 'pullin' | 'backin' | 'parallel'] +
       (options.guided ? ' Signal right and creep forward.' : ' Shift into Park when you are done.'));
   }
-  get start() { return this.lot.start; }
-  get cars() { return this.lot.cars; }
-  idle() {}
-  toggleSignal(s: 'left' | 'right') { this.signal = this.signal === s ? 'off' : s; }
-
-  private get here() { const s = this.lot.spot, v = this.vehicle; return v.x > s.minX && v.x < s.maxX && v.z > s.minZ && v.z < s.maxZ; }
-
-  /** Finishes the exercise. Nothing else does, so the learner can stop and think for as long as they like. */
-  park() {
-    if (this.end) return;
-    if (Math.abs(this.vehicle.v) > 0.15) this.line = 'Stop fully before you shift into Park.';
-    else if (!this.here) this.line = 'You are not in the green space yet.';
-    else this.end = 'complete';
-  }
-
-  /** Gears change only at a standstill. */
-  shift() {
+  protected bumped() { this.shuffled = true; }
+  protected watch() {
     const v = this.vehicle;
-    if (Math.abs(v.v) > 0.15) { this.line = 'Stop fully before you change gear.'; return; }
-    v.v = 0; v.gear = v.gear === 'D' ? 'R' : 'D'; this.backing = false;
-  }
-
-  advance(dt: number, input: Input) { this.acc = Math.min(this.acc + dt, 0.1); while (this.acc >= STEP) { this.tick(input); this.acc -= STEP; } }
-
-  tick(input: Input) {
-    if (this.end) return;
-    const v = this.vehicle, was = [v.x, v.z, v.yaw] as const; this.time += STEP;
-    v.step(STEP, input);
-
-    const corners = v.corners(), car = this.cars.some(c => Math.abs(c.x - v.x) < 7 && Math.abs(c.z - v.z) < 7 && overlap(corners, carCorners(c)));
-    // Bumpers may hang over a street curb; tyres may not cross it
-    const edge = this.options.bay === 'parallel' ? [v.point(1.2, 0.86), v.point(1.2, -0.86), v.point(-1.5, 0.86), v.point(-1.5, -0.86)] : corners;
-    const curb = edge.some(p => p[0] > this.lot.maxX || p[0] < this.lot.minX);
-    if (car || curb) {
-      v.settle(...was);
-      if (!this.touching) { this.bumps++; this.flag('contact', car ? 'You touched another car. Go slower and leave more room.' : 'You hit the curb. Stop a little sooner.'); this.line = `That was a bump. ${v.gear === 'R' ? 'Shift to drive and pull forward' : 'Shift to reverse and ease back'} a little.`; this.shuffled = true; }
-      this.touching = true; this.tip = ''; this.tipAt = this.time + 2; this.asked = v.gear;
-    } else if (Math.abs(v.v) > 0.3) this.touching = false;
-    if (Math.abs(v.z - SPOT_Z) > 40) { this.end = 'offroad'; this.flag('inside', 'You left the practice area.'); return; }
-
-    if (this.time - this.lastPath > 0.15) { this.path.push([v.x, v.z]); this.lastPath = this.time; }
-    if (Math.abs(input.gazeYaw) > 60 * DEG) this.lookedBack = this.time;
-    if (v.v < -0.12 && !this.backing) {
-      this.backing = this.reversed = true;
-      if (this.time - this.lookedBack > 3) this.flag('behind', 'You started backing without turning to look behind you.');
-    }
     if (this.signal === 'right') this.signaled = true;
     if (!this.committed && (Math.abs(v.yaw) > 20 * DEG || this.reversed)) { this.committed = true; if (!this.signaled) this.flag('parkSignal', 'You moved toward the space without signaling right.'); }
-    this.fast = v.v > 11 * MPH || v.v < -5.5 * MPH ? this.fast + STEP : 0;
-    if (this.fast > 0.7) this.flag('slow', v.v < 0 ? 'You backed up faster than 5 mph.' : 'You went faster than 10 mph in the parking area.');
     this.maxYaw = Math.max(this.maxYaw, v.yaw);
-
-    if (this.options.guided) this.coach(this.here);
   }
 
-  private flag(id: ParkRule, detail: string) { if (!this.problems.has(id)) this.problems.set(id, { detail, at: [this.vehicle.x, this.vehicle.z] }); }
-  private say(key: string, text: string) { if (!this.said.has(key)) { this.said.add(key); this.line = text; } }
-
   /** Reference points a driving instructor would call out, said once each as the car reaches them. */
-  private coach(here: boolean) {
-    const v = this.vehicle, past = v.z - SPOT_Z, turn = Math.abs(v.yaw) / DEG, R = v.gear === 'R', bay = this.options.bay;
-    const finish = `Stop, then shift into Park. ${this.options.parkHow ?? ''}`.trim();
+  protected coach() {
+    const here = this.here, v = this.vehicle, past = v.z - SPOT_Z, turn = Math.abs(v.yaw) / DEG, R = v.gear === 'R', bay = this.options.bay;
+    const finish = this.finish;
     if (bay === 'pullin') {
       if (this.said.has('turn') && R && turn < 12 && past > 4) this.again();
       if (!R && past < TURN_IN + 0.5) this.say('turn', 'Now turn the wheel all the way right, slowly.');
@@ -167,15 +108,6 @@ export class ParkSim implements Lesson {
       this.now(`${side}${hard}`, `Your nose points ${nose} the curb. Steer ${hard ? 'well' : 'a little'} ${side} as you roll forward.`);
     }
   }
-  /** Shows a tip when the situation changes, leaving time to hear the last one unless it is urgent. */
-  private now(key: string, text: string, urgent = false) {
-    // After asking for a gear change, wait for it instead of changing the advice
-    if (this.asked === this.vehicle.gear && this.time < this.tipAt + 6) return;
-    if (key === this.tip || (this.time < this.tipAt && !urgent)) return;
-    this.asked = /shift to (drive|reverse)/i.test(text) ? this.vehicle.gear : '';
-    this.tip = key; this.tipAt = this.time + 2.5; this.line = text;
-  }
-
   review(): Review {
     const v = this.vehicle, s = this.lot.spot, c = v.corners(), parallel = this.options.bay === 'parallel', done = this.end === 'complete';
     const wide = done ? c.filter(([x, z]) => x < s.minX - 0.05 || x > s.maxX + (parallel ? 0.05 : 0.35) || z < s.minZ - 0.02 || z > s.maxZ + 0.02).length : 0;
@@ -188,15 +120,10 @@ export class ParkSim implements Lesson {
       : 'You are close enough, but parked at an angle. Steer gently toward the curb or away from it as you pull forward.');
     const facing = Math.sin(v.yaw);
     if (done && this.options.bay === 'backin' && facing < 0) this.flag('inside', 'You drove in nose first. This exercise is backing in.');
-    const good: Record<ParkRule, string> = {
+    const good: Partial<Record<YardRule, string>> = {
       inside: 'All four corners between the lines.', straight: 'Square with the space.', curb: `Right wheels ${Math.max(0, inches)} inches away. The legal limit is 12.`, contact: gap >= 0 ? 'You touched nothing.' : '',
       behind: this.reversed ? 'You looked behind you first.' : 'No backing needed.', slow: 'Slow and controlled.', parkSignal: 'You signaled first.',
     };
-    const ids: ParkRule[] = ['inside', parallel ? 'curb' : 'straight', 'contact', 'behind', 'slow', 'parkSignal'];
-    const findings = ids.map((id): Finding => {
-      const p = this.problems.get(id);
-      return p ? { id, status: 'fix', ...p } : !done && (id === 'inside' || id === 'straight' || id === 'curb') ? { id, status: 'skipped', detail: 'Not reached this time.' } : { id, status: 'pass', detail: good[id] };
-    });
-    return { end: this.end ?? 'complete', findings, path: this.path, routeNote: '', passed: done && findings.every(f => f.status === 'pass'), lot: { bay: this.options.bay, final: c } };
+    return this.result(this.findings(['inside', parallel ? 'curb' : 'straight', 'contact', 'behind', 'slow', 'parkSignal'], good, ['inside', 'straight', 'curb']));
   }
 }

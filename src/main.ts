@@ -4,6 +4,8 @@ import '@fontsource/overpass/latin-800.css';
 import * as THREE from 'three';
 import { MPH } from './sim/layout';
 import { ParkSim } from './sim/parking';
+import { BackingSim, TurnaboutSim } from './sim/skills';
+import { YardSim } from './sim/yard';
 import { Lesson, Sim } from './sim/sim';
 import { FULL_LOCK, lockAngle, Steering } from './sim/steering';
 import { findUpdate, loadUpdate } from './update';
@@ -35,21 +37,24 @@ fade.renderOrder = 40; fade.position.copy(EYE); car.add(fade);
 
 // ---- Lesson state ----
 type Mode = 'menu' | 'drive' | 'ending' | 'review';
-const choices: Choices = { lesson: 'stop', bay: 'pullin', route: 'right', guided: true, rain: false, easy: true };
+const choices: Choices = { lesson: 'stop', bay: 'pullin', skill: 'backing', route: 'right', guided: true, rain: false, easy: true };
 const wheel = new Steering();
 let mode: Mode = 'menu', sim: Lesson, bumps = 0, black = 0, spoken = '', attempt = Math.floor(Math.random() * 1000);
 let scenery = '';
 function newSim(): Lesson {
-  const s = choices.lesson === 'park' ? new ParkSim({ ...choices, parkHow: renderer.xr.isPresenting ? 'Hold a thumbstick pressed in for one second.' : touch ? 'Tap Park.' : 'Press P.' }) : new Sim({ ...choices, seed: ++attempt }), want = s instanceof ParkSim ? choices.bay : 'street';
-  if (want !== scenery) { scenery = want; town.showLot(s instanceof ParkSim ? s.lot : null); renderer.shadowMap.needsUpdate = true; }
-  bumps = 0; document.body.dataset.lesson = choices.lesson; return s;
+  const options = { ...choices, seed: ++attempt, parkHow: renderer.xr.isPresenting ? 'Hold a thumbstick pressed in for one second.' : touch ? 'Tap Park.' : 'Press P.' };
+  const s = choices.lesson === 'park' ? new ParkSim(options) : choices.lesson === 'stop' ? new Sim(options)
+    : choices.skill === 'backing' ? new BackingSim({ ...options, bay: 'backing' }) : new TurnaboutSim({ ...options, bay: 'turnabout' });
+  const want = s instanceof YardSim ? s.options.bay : 'street';
+  if (want !== scenery) { scenery = want; town.showLot(s instanceof YardSim ? s.lot : null); renderer.shadowMap.needsUpdate = true; }
+  bumps = 0; document.body.dataset.lesson = s instanceof YardSim ? 'yard' : 'street'; return s;
 }
-const shift = () => { if (mode === 'drive' && sim instanceof ParkSim) { sim.shift(); sound.tick(false); } };
-const park = () => { if (mode === 'drive' && sim instanceof ParkSim) { sim.park(); sound.tick(true); } };
+const shift = () => { if (mode === 'drive' && sim instanceof YardSim) { sim.shift(); sound.tick(false); } };
+const park = () => { if (mode === 'drive' && sim instanceof YardSim) { sim.park(); sound.tick(true); } };
 const hint = () => renderer.xr.isPresenting
-  ? 'Grip the wheel or use a thumbstick to steer. Right trigger: gas. Left trigger: brake. X: left signal. A: right signal. Y: recenter. B: leave.' + (choices.lesson === 'park' ? ' Click a thumbstick to change gear, hold it for Park.' : '')
+  ? 'Grip the wheel or use a thumbstick to steer. Right trigger: gas. Left trigger: brake. X: left signal. A: right signal. Y: recenter. B: leave.' + (choices.lesson !== 'stop' ? ' Click a thumbstick to change gear, hold it for Park.' : '')
   : touch ? 'Use the on-screen pedals and wheel buttons. Hold Look to check for traffic.'
-    : 'W gas, S brake, A and D steer, Q and E signal, hold J or L to look left or right, ' + (choices.lesson === 'park' ? 'R for reverse, P for Park, ' : '') + 'Esc to leave. Or drag to look.';
+    : 'W gas, S brake, A and D steer, Q and E signal, hold J or L to look left or right, ' + (choices.lesson !== 'stop' ? 'R for reverse, P for Park, ' : '') + 'Esc to leave. Or drag to look.';
 
 // ---- Updates: looked for only while the menu is open, and loaded only when asked ----
 let update = 0, updating = false, checked = -Infinity;
@@ -71,7 +76,8 @@ function act(a: Action) {
   if (updating) return;
   if (a === 'update') { updating = true; showMenu(); void leaveAndLoad(); return; }
   if (a === 'guided' || a === 'rain' || a === 'easy') choices[a] = !choices[a];
-  else if (a === 'stop' || a === 'park') choices.lesson = a;
+  else if (a === 'stop' || a === 'park' || a === 'skills') choices.lesson = a;
+  else if (a === 'backing' || a === 'turnabout') choices.skill = a;
   else if (a === 'pullin' || a === 'backin' || a === 'parallel') choices.bay = a;
   else if (a === 'left' || a === 'right' || a === 'straight') choices.route = a;
   if (a === 'start') {
@@ -114,7 +120,7 @@ renderer.domElement.addEventListener('pointermove', e => {
   aim(e); const a = pick(); panel.setHover(a); renderer.domElement.style.cursor = a ? 'pointer' : 'grab';
   if (!drag || mode !== 'drive') return;
   if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) drag.moved = true;
-  lookTo = clamp(lookTo + (e.clientX - drag.x) * 0.006, -2.7, 2.7); pitch = clamp(pitch + (e.clientY - drag.y) * 0.004, -0.7, 0.5);
+  lookTo = clamp(lookTo + (e.clientX - drag.x) * 0.006, -2.9, 2.9); pitch = clamp(pitch + (e.clientY - drag.y) * 0.004, -0.7, 0.5);
   drag.x = e.clientX; drag.y = e.clientY;
 });
 renderer.domElement.addEventListener('pointerup', e => { aim(e); const a = pick(); if (a && !drag?.moved) act(a); drag = null; lookTo = 0; pitch = 0; });
@@ -241,8 +247,8 @@ function frame(now: number) {
     const want = ((held.has('left') ? 1 : 0) - (held.has('right') ? 1 : 0)) * steerCap(v.v);
     wheel.toward(want, dt * (want ? 0.9 : 1.6), FULL_LOCK);
     // In reverse the look keys turn all the way round to the rear window
-    const far = v.gear === 'R' ? 2.45 : 1.25, target = clamp(lookTo + (held.has('lookL') ? far : 0) - (held.has('lookR') ? far : 0), -2.7, 2.7);
-    look += (target - look) * Math.min(1, dt * 9); camera.rotation.set(pitch, look, 0, 'YXZ'); camera.position.set(0, 0, 0);
+    const far = v.gear === 'R' ? 2.85 : 1.25, target = clamp(lookTo + (held.has('lookL') ? far : 0) - (held.has('lookR') ? far : 0), -2.9, 2.9);
+    look += (target - look) * Math.min(1, dt * 9); camera.rotation.set(pitch, look, 0, 'YXZ'); camera.position.set(0.3 * THREE.MathUtils.smoothstep(-look, 1.5, 2.6), 0, 0); // lean between the seats to see out the back
   }
 
   let gaze = look;
@@ -251,7 +257,7 @@ function frame(now: number) {
   if (mode === 'drive' && !paused) {
     sim.advance(dt, { throttle: gas, brake, steer: wheel.value, gazeYaw: gaze });
     if (sim.line !== spoken) { spoken = sim.line; sound.say(spoken); }
-    if (sim instanceof ParkSim && sim.bumps !== bumps) { bumps = sim.bumps; sound.thud(); for (const h of hands) void h.pad?.hapticActuators?.[0]?.pulse?.(0.9, 140); }
+    if (sim instanceof YardSim && sim.bumps !== bumps) { bumps = sim.bumps; sound.thud(); for (const h of hands) void h.pad?.hapticActuators?.[0]?.pulse?.(0.9, 140); }
     if (sim.end) mode = 'ending';
   }
   // Fade out, park the car, then show the review: no sudden stop in the headset
@@ -270,11 +276,11 @@ function frame(now: number) {
   const on = mode === 'drive' && sim.signal !== 'off' && clock % 0.7 < 0.38; if (on !== tickOn) { tickOn = on; if (mode === 'drive') sound.tick(on); }
   const speed = mode === 'drive' || mode === 'ending' ? v.v : 0;
   cockpit.guide.visible = xr;
-  cockpit.update(speed, sim.signal, on, sim.limit, mode === 'drive' ? v.gear : 'D', choices.lesson === 'park');
+  cockpit.update(speed, sim.signal, on, sim.limit, mode === 'drive' ? v.gear : 'D', choices.lesson !== 'stop');
   const line = mode === 'drive' ? sim.line : ''; caption.set(xr ? line : '');
   if (!xr) { $('say').textContent = line; $('mph').textContent = String(Math.round(Math.abs(speed) / MPH)); $('shift').textContent = v.gear === 'R' ? 'Drive' : 'Reverse'; document.body.dataset.signal = on ? sim.signal : 'off'; }
   if (mode === 'menu') sim.idle(dt);
-  trafficView.update(parked && !(sim instanceof ParkSim) ? [] : sim.cars); town.update(clock, car.position.x, car.position.z, car.rotation.y);
+  trafficView.update(parked && !(sim instanceof YardSim) ? [] : sim.cars); town.update(clock, car.position.x, car.position.z, car.rotation.y);
   sound.update(Math.abs(speed), gas, mode === 'drive', choices.rain);
 
   cockpit.renderMirror(renderer, scene, [rig, panel.mesh, fade]);

@@ -7,8 +7,8 @@ import { carCorners } from '../sim/traffic';
 import { VERSION } from '../update';
 import { FONT } from './geo';
 
-export interface Choices { lesson: 'stop' | 'park'; bay: Bay; route: Route; guided: boolean; rain: boolean; easy: boolean }
-export type Action = Route | Bay | 'stop' | 'park' | 'guided' | 'rain' | 'easy' | 'start' | 'menu' | 'update';
+export interface Choices { lesson: 'stop' | 'park' | 'skills'; bay: Bay; skill: 'backing' | 'turnabout'; route: Route; guided: boolean; rain: boolean; easy: boolean }
+export type Action = Route | Bay | 'stop' | 'park' | 'skills' | 'guided' | 'rain' | 'easy' | 'start' | 'menu' | 'update';
 interface Hit { x: number; y: number; w: number; h: number; action: Action }
 const W = 1400, H = 940, GREEN = '#00603e', DEEP = '#004a30', WHITE = '#ffffff', PALE = '#cfe6db', AMBER = '#ffc53d';
 
@@ -61,17 +61,20 @@ export class Panel {
   menu(ch: Choices, hint: string, vr: boolean, update: 'none' | 'ready' | 'loading') {
     this.redraw = () => {
       this.sign();
-      const park = ch.lesson === 'park';
+      const park = ch.lesson === 'park', skills = ch.lesson === 'skills';
       this.text('Georgia Drive', 80, 126, 72, WHITE, 800);
       if (update !== 'none') this.button(update === 'ready' ? 'Update ready' : 'Updating…', 'update', 900, 58, 420, 86, false, true);
       this.text(`Version ${VERSION}`, 1320, 898, 26, PALE, 600, 'right');
-      this.button('Two-way stop', 'stop', 80, 164, 610, 92, !park); this.button('Parking', 'park', 710, 164, 610, 92, park);
+      ([['Two-way stop', 'stop'], ['Parking', 'park'], ['Maneuvers', 'skills']] as const).forEach(([t, a], i) => this.button(t, a, 80 + i * 420, 164, 400, 92, ch.lesson === a));
       this.wrap(park ? 'Park in the green space, slowly and without touching anything. Take as many tries as you need. Shift into Park to finish.'
+        : skills ? (ch.skill === 'backing' ? 'Back up 50 feet in a straight line, looking out the back window the whole way.' : 'Turn the car around in a narrow street: forward, back, forward.')
         : 'You have a stop sign. Traffic on Peach Orchard Rd does not stop. Stop, look, and pull out safely.', 80, 312, 36, 1230, PALE);
       const pick: [Action, string, boolean][] = park
         ? [['pullin', '1. Pull in', ch.bay === 'pullin'], ['backin', '2. Back in', ch.bay === 'backin'], ['parallel', '3. Parallel', ch.bay === 'parallel']]
+        : skills ? [['backing', 'Straight-line backing', ch.skill === 'backing'], ['turnabout', 'Turnabout', ch.skill === 'turnabout']]
         : [['left', '←  Turn left', ch.route === 'left'], ['straight', '↑  Go straight', ch.route === 'straight'], ['right', 'Turn right  →', ch.route === 'right']];
-      pick.forEach(([a, t, on], i) => this.button(t, a, 80 + i * 420, 396, 400, 104, on));
+      const wide = 1260 / pick.length;
+      pick.forEach(([a, t, on], i) => this.button(t, a, 80 + i * wide, 396, wide - 20, 104, on));
       // Steering feel only matters when real hands turn the wheel
       const w = vr ? 400 : 610, gap = w + 20;
       this.button(ch.guided ? 'Coach: talking' : 'Coach: silent', 'guided', 80, 522, w, 92, ch.guided);
@@ -85,11 +88,12 @@ export class Panel {
   }
 
   review(r: Review) {
+    const skill = r.lot?.bay === 'backing' || r.lot?.bay === 'turnabout';
     this.redraw = () => {
       this.sign();
       const fixes = r.findings.filter(f => f.status === 'fix');
-      const title = r.end === 'crash' ? 'That would be a crash' : r.end === 'offroad' ? (r.lot ? 'You left the lot' : 'You left the road')
-        : r.passed ? (r.lot ? 'Parked perfectly' : 'Clean drive') : fixes.length ? `${fixes.length} ${fixes.length === 1 ? 'thing' : 'things'} to fix` : 'Safe, but a different route';
+      const title = r.end === 'crash' ? 'That would be a crash' : r.end === 'offroad' ? (r.lot ? 'You left the practice area' : 'You left the road')
+        : r.passed ? (skill ? 'Nicely done' : r.lot ? 'Parked perfectly' : 'Clean drive') : fixes.length ? `${fixes.length} ${fixes.length === 1 ? 'thing' : 'things'} to fix` : 'Safe, but a different route';
       this.text(title, 80, 128, 78, WHITE, 800);
       r.findings.forEach((f, i) => {
         const y = 196 + i * 100, rule = RULES[f.id], fix = f.status === 'fix', skip = f.status === 'skipped';
@@ -102,7 +106,7 @@ export class Panel {
       });
       (r.lot ? this.lotMap : this.map).call(this, r, 960, 172, 360, 560);
       if (r.routeNote) this.wrap(r.routeNote, 80, 796, 25, 510, WHITE);
-      this.button(r.lot ? 'Park again' : 'Drive again', 'start', 960, 762, 360, 84, false, true);
+      this.button(skill ? 'Try again' : r.lot ? 'Park again' : 'Drive again', 'start', 960, 762, 360, 84, false, true);
       this.button('Change lesson', 'menu', 610, 762, 330, 84, false);
       this.text('* Summary only. Not yet checked against the official Georgia text.', 80, 892, 26, PALE);
       this.tex.needsUpdate = true;
@@ -120,13 +124,14 @@ export class Panel {
     }
   }
 
-  /** Plan view of the parking space, the path taken and where the car ended up. */
+  /** Plan view of the practice area, the path taken and where the car ended up. */
   private lotMap(r: Review, x: number, y: number, w: number, h: number) {
-    const c = this.c, lot = makeLot(r.lot!.bay), q = lot.spot, s = 20, X = (v: number) => x + w * 0.42 + (v - 3) * s, Z = (v: number) => y + h * 0.5 + (v - 20) * s;
+    const c = this.c, lot = makeLot(r.lot!.bay), q = lot.spot, s = 20, middle = lot.bay === 'backing' || lot.bay === 'turnabout' ? 0 : 3, X = (v: number) => x + w * (middle ? 0.42 : 0.5) + (v - middle) * s, Z = (v: number) => y + h * 0.5 + (v - 20) * s;
     const shape = (p: number[][], fill: string) => { c.fillStyle = fill; c.beginPath(); p.forEach(([a, b]) => c.lineTo(X(a), Z(b))); c.closePath(); c.fill(); };
     c.save(); c.beginPath(); c.roundRect(x, y, w, h, 24); c.clip(); c.fillStyle = '#7fa257'; c.fillRect(x, y, w, h);
     c.fillStyle = '#55585c'; c.fillRect(X(lot.minX), y, (lot.maxX - lot.minX) * s, h);
     shape([[q.minX, q.minZ], [q.maxX, q.minZ], [q.maxX, q.maxZ], [q.minX, q.maxZ]], '#1f9254'); c.strokeStyle = WHITE; c.lineWidth = 4; c.stroke();
+    c.fillStyle = '#ff7a2f'; for (const k of lot.cones) c.fillRect(X(k[0]) - 4, Z(k[1]) - 4, 8, 8);
     for (const k of lot.cars) shape(carCorners(k), '#9aa2a7');
     shape(r.lot!.final, 'rgba(255,255,255,.92)');
     c.strokeStyle = '#7fd4ff'; c.lineWidth = 6; c.lineJoin = c.lineCap = 'round'; c.beginPath(); r.path.forEach(p => c.lineTo(X(p[0]), Z(p[1]))); c.stroke();

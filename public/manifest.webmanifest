@@ -1,7 +1,7 @@
 {
  "name": "Georgia Drive: driving lesson simulator",
  "short_name": "Georgia Drive",
- "description": "Free driving lesson simulator for new drivers. Practice stop signs, right of way and parallel parking in VR on Meta Quest, or in any browser. No install, no account.",
+ "description": "Free driving lesson simulator for new drivers. Practice stop signs, parallel parking, backing and three-point turns in VR on Meta Quest, or in any browser. No install, no account.",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",

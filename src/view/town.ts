@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { LANE, STOP_LINE } from '../sim/layout';
 import type { Lot } from '../sim/lot';
-import { AISLE, SPOT_Z } from '../sim/lot';
+import { AISLE, SPOT_Z, LANE_HALF } from '../sim/lot';
 import { canvasTexture, FONT, Parts } from './geo';
 
 let seed = 11;
@@ -202,14 +202,22 @@ export class Town {
       if (parallel) {
         flat(0.12, 90, 0, z, yellow);
         for (const e of [-1, 1]) for (const k of [-17, -10.5, -3.35, 3.35, 10.5, 17]) { const x = e > 0 ? (s.minX + s.maxX) / 2 : -AISLE - 1.3; flat(e > 0 ? 2.9 : 2.4, 0.1, x, z + k, white); flat(0.1, 1.2, e * AISLE, z + k, white); }
+      } else if (lot.bay === 'turnabout') {
+        for (let k = -15; k < 15; k++) flat(0.12, 1.5, 0, z + k * 3 + 1.5, yellow);
+      } else if (lot.bay === 'backing') {
+        const top = lot.start.z - 5, long = s.maxZ - top;
+        for (const e of [-1, 1]) flat(0.12, long, e * (LANE_HALF + 0.06), top + long / 2, white);
+        flat(s.maxX - s.minX, 0.12, 0, s.maxZ, white);
+        for (const [x, zz] of lot.cones) p.box(0.42, 0.04, 0.42, '#d9541e', x, 0.02, zz).add(new THREE.ConeGeometry(0.15, 0.7, 10), '#ff6a24', x, 0.37, zz).add(new THREE.CylinderGeometry(0.075, 0.1, 0.12, 10), '#ffffff', x, 0.42, zz);
       } else for (const e of [-1, 1]) for (let k = -6; k <= 7; k++) flat(5.5, 0.1, e * (AISLE + 2.75), z + (k - 0.5) * 2.9, white);
       // The target space
       const paint = canvasTexture(256, 256, c => { c.fillStyle = 'rgba(34,150,84,.72)'; c.fillRect(0, 0, 256, 256); c.fillStyle = '#fff'; c.font = `800 170px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('P', 128, 140); });
       const pad = new THREE.Mesh(new THREE.PlaneGeometry(s.maxX - s.minX - 0.1, s.maxZ - s.minZ - 0.1).rotateX(-Math.PI / 2), layer(3, { map: paint, transparent: true }));
+      if (lot.bay === 'turnabout' || lot.bay === 'backing') pad.rotation.y = Math.PI; // read by a driver facing back
       pad.position.set((s.minX + s.maxX) / 2, 0, z); g.add(pad);
       // Shops around the edge
       const shop = (x: number, zz: number, w: number, ry: number, name: string) => {
-        const c = Math.cos(ry), q = Math.sin(ry), put = (bw: number, bh: number, bd: number, col: string, lx: number, ly: number, lz: number, rx = 0) => p.box(bw, bh, bd, col, x + lx * c + lz * q, ly, zz - lx * q + lz * c, rx, ry, 0);
+        const c = Math.cos(ry), q = Math.sin(ry), put = (bw: number, bh: number, bd: number, col: string, lx: number, ly: number, lz: number, rx = 0) => p.add(new THREE.BoxGeometry(bw, bh, bd).rotateX(rx), col, x + lx * c + lz * q, ly, zz - lx * q + lz * c, 0, ry);
         put(w, 5, 9, pick(siding), 0, 2.5, 0); put(w + 0.4, 0.5, 9.4, pick(roofs), 0, 5.2, 0); put(w - 1, 2.5, 0.1, '#5f7f92', 0, 1.6, 4.52); put(1.6, 2.6, 0.14, '#2f3b42', w * 0.2, 1.3, 4.54);
         put(w - 0.6, 0.12, 1.7, pick(['#b8432f', '#2f6f4f', '#2f5f8f', '#d9a441']), 0, 3.15, 5.2, 0.3);
         board(w * 0.62, w * 0.1, x + q * 4.55, 4.3, zz + c * 4.55, ry, plate(1024, 165, '#fff', '#2b2e33', [[name, 104, 92]]));

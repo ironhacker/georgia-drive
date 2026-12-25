@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Georgia Drive: free VR driving lesson simulator</title>
-<meta name="description" content="Free driving lesson simulator for new drivers. Practice stop signs, right of way and parallel parking in VR on Meta Quest, or in any browser. No install, no account.">
+<meta name="description" content="Free driving lesson simulator for new drivers. Practice stop signs, parallel parking, backing and three-point turns in VR on Meta Quest, or in any browser. No install, no account.">
 <link rel="canonical" href="https://ironhacker.github.io/georgia-drive/">
 <link rel="icon" type="image/png" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./icon-192.png">
@@ -12,7 +12,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Georgia Drive">
 <meta property="og:title" content="Georgia Drive: free VR driving lesson simulator">
-<meta property="og:description" content="Free driving lesson simulator for new drivers. Practice stop signs, right of way and parallel parking in VR on Meta Quest, or in any browser. No install, no account.">
+<meta property="og:description" content="Free driving lesson simulator for new drivers. Practice stop signs, parallel parking, backing and three-point turns in VR on Meta Quest, or in any browser. No install, no account.">
 <meta property="og:url" content="https://ironhacker.github.io/georgia-drive/">
 <meta property="og:image" content="https://ironhacker.github.io/georgia-drive/share.jpg">
 <meta property="og:image:width" content="1200">
@@ -46,7 +46,7 @@ button:focus-visible{outline:3px solid #ffc53d;outline-offset:2px}
 #pads>div{display:grid;grid-template-columns:repeat(2,68px);gap:8px}
 #pads button{height:58px;padding:0;font-size:14px}
 #shift,#park{display:none}
-[data-lesson=park] :is(#shift,#park){display:block}
+[data-lesson=yard] :is(#shift,#park){display:block}
 #pads .big{height:84px;font-size:16px}
 [data-signal=left] [data-signal=left],[data-signal=right] [data-signal=right]{background:#ffc53d;color:#1c1a10}
 @media(pointer:coarse){[data-mode=drive] #pads{display:flex}}
