@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { LANE, MPH, START_Z } from './sim/layout';
 import { Sim } from './sim/sim';
+import { FULL_LOCK, lockAngle, Steering } from './sim/steering';
 import { Sound } from './view/audio';
 import { TrafficView } from './view/cars';
-import { Cockpit, EYE, WHEEL_TURN } from './view/cockpit';
-import { Parts } from './view/geo';
+import { Cockpit, EYE, RIM } from './view/cockpit';
+import { Glove } from './view/glove';
 import { Action, Caption, Choices, Panel } from './view/panel';
 import { Town } from './view/town';
 
@@ -29,21 +30,22 @@ fade.renderOrder = 40; fade.position.copy(EYE); car.add(fade);
 
 // ---- Lesson state ----
 type Mode = 'menu' | 'drive' | 'ending' | 'review';
-const choices: Choices = { route: 'right', guided: true, rain: false };
+const choices: Choices = { route: 'right', guided: true, rain: false, easy: true };
+const wheel = new Steering();
 let mode: Mode = 'menu', sim: Sim, black = 0, spoken = '', attempt = Math.floor(Math.random() * 1000);
 const newSim = () => new Sim({ ...choices, seed: ++attempt });
 const hint = () => renderer.xr.isPresenting
-  ? 'Thumbstick: steer. Right trigger: gas. Left trigger: brake. X: left signal. A: right signal. Y: recenter. B: leave lesson.'
+  ? 'Grip the wheel or use a thumbstick to steer. Right trigger: gas. Left trigger: brake. X: left signal. A: right signal. Y: recenter. B: leave lesson.'
   : touch ? 'Use the on-screen pedals and wheel buttons. Hold Look to check for traffic.'
     : 'W gas, S brake, A and D steer, Q and E signal, hold J or L to look left or right, Esc to leave. Or drag to look.';
 
 function act(a: Action) {
   sound.start();
-  if (a === 'guided' || a === 'rain') choices[a] = !choices[a];
+  if (a === 'guided' || a === 'rain' || a === 'easy') choices[a] = !choices[a];
   else if (a === 'left' || a === 'right' || a === 'straight') choices.route = a;
   if (a === 'start') {
-    sim = newSim(); mode = 'drive'; spoken = ''; steer = 0; look = lookTo = pitch = 0; grabs.clear();
-  } else { if (a === 'menu') sound.quiet(); mode = 'menu'; sim = newSim(); panel.menu(choices, hint()); }
+    sim = newSim(); mode = 'drive'; spoken = ''; wheel.reset(); look = lookTo = pitch = 0; grabs.clear();
+  } else { if (a === 'menu') sound.quiet(); mode = 'menu'; sim = newSim(); panel.menu(choices, hint(), renderer.xr.isPresenting); }
   town.weather(choices.rain); document.body.dataset.mode = mode;
 }
 
@@ -86,20 +88,48 @@ renderer.domElement.addEventListener('pointermove', e => {
 renderer.domElement.addEventListener('pointerup', e => { aim(e); const a = pick(); if (a && !drag?.moved) act(a); drag = null; lookTo = 0; pitch = 0; });
 
 // ---- VR hands ----
-interface Hand { ray: THREE.XRTargetRaySpace; grip: THREE.Group; side: XRHandedness; pad?: Gamepad; was: boolean[]; beam: THREE.Mesh }
-const grabs = new Map<Hand, number>();
+interface Hand { ray: THREE.XRTargetRaySpace; grip: THREE.Group; side: XRHandedness; pad?: Gamepad; was: boolean[]; beam: THREE.Mesh; glove?: Glove; onRim: number; rim?: number }
+/** Hands holding the wheel: `last` is the real hand's angle, `at` is the spot on the rim it holds. */
+const grabs = new Map<Hand, { last: number; at: number }>();
 const hands: Hand[] = [0, 1].map(i => {
-  const h: Hand = { ray: renderer.xr.getController(i), grip: renderer.xr.getControllerGrip(i), side: 'none', was: [],
+  const h: Hand = { ray: renderer.xr.getController(i), grip: renderer.xr.getControllerGrip(i), side: 'none', was: [], onRim: 0,
     beam: new THREE.Mesh(new THREE.CylinderGeometry(0.0015, 0.0015, 1.2).rotateX(Math.PI / 2).translate(0, 0, -0.6), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false })) };
   h.beam.renderOrder = 60;
-  const glove = new Parts().box(0.075, 0.035, 0.09, '#3d4a55', 0, 0, 0.02).box(0.07, 0.03, 0.06, '#4a5966', 0, -0.012, -0.045, 0.5).box(0.022, 0.026, 0.06, '#4a5966', 0.045 * (i ? -1 : 1), 0.008, -0.012).mesh();
-  h.grip.add(glove); h.ray.add(h.beam); rig.add(h.ray, h.grip); h.grip.visible = h.ray.visible = false;
-  h.ray.addEventListener('connected', e => { h.side = e.data.handedness; h.pad = e.data.gamepad; });
+  h.ray.add(h.beam); rig.add(h.ray, h.grip); h.grip.visible = h.ray.visible = false;
+  h.ray.addEventListener('connected', e => {
+    h.pad = e.data.gamepad; if (e.data.handedness === h.side) return;
+    h.side = e.data.handedness; h.glove?.mesh.removeFromParent();
+    h.glove = new Glove(h.side === 'left' ? 'left' : 'right'); rig.add(h.glove.mesh);
+  });
   h.ray.addEventListener('disconnected', () => { h.pad = undefined; grabs.delete(h); });
   return h;
 });
 const tmp = new THREE.Vector3(), dir = new THREE.Vector3(), quat = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-const handAngle = (h: Hand) => { cockpit.wheelFrame.worldToLocal(h.grip.getWorldPosition(tmp)); return { a: Math.atan2(tmp.y, tmp.x), near: Math.abs(tmp.z) < 0.16 && Math.hypot(tmp.x, tmp.y) < 0.3 }; };
+const handAngle = (h: Hand) => {
+  cockpit.wheelFrame.worldToLocal(h.grip.getWorldPosition(tmp)); const r = Math.hypot(tmp.x, tmp.y);
+  return { a: Math.atan2(tmp.y, tmp.x), near: Math.abs(tmp.z) < 0.16 && r > 0.06 && r < 0.3, center: r < 0.05 };
+};
+const shortest = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** A held hand sits on the rim and turns with it; a free one follows the controller. The change is eased. */
+const free = new THREE.Matrix4(), rim = new THREE.Matrix4(), rimQ = new THREE.Quaternion(), rimP = new THREE.Vector3(), scale = new THREE.Vector3();
+function poseGloves(dt: number) {
+  for (const h of hands) {
+    const g = h.glove; if (!g) continue;
+    const held = grabs.get(h), b = h.pad?.buttons; g.mesh.visible = !!h.pad && h.grip.visible; if (!g.mesh.visible) continue;
+    const squeeze = b?.[1]?.value ?? 0, trigger = b?.[0]?.value ?? 0;
+    // Even an idle hand is curled a little, because it is really holding a controller
+    g.pose(held ? 1 : 0.45 + squeeze * 0.5, held ? 0.9 + trigger * 0.1 : 0.35 + trigger * 0.4, Math.min(1, dt * 18));
+    h.onRim = clamp(h.onRim + (held ? dt : -dt) * 9, 0, 1); if (held) g.onRim(held.at, RIM, rim);
+    g.mesh.position.copy(h.grip.position); g.mesh.quaternion.copy(h.grip.quaternion);
+    if (h.onRim && (held || h.rim !== undefined)) {
+      if (held) h.rim = held.at; else g.onRim(h.rim!, RIM, rim);
+      cockpit.wheel.updateWorldMatrix(true, false); rig.updateWorldMatrix(true, false);
+      free.copy(rig.matrixWorld).invert().multiply(cockpit.wheel.matrixWorld).multiply(rim).decompose(rimP, rimQ, scale);
+      const t = h.onRim * h.onRim * (3 - 2 * h.onRim); g.mesh.position.lerp(rimP, t); g.mesh.quaternion.slerp(rimQ, t);
+    }
+  }
+}
 
 let settle = -1;
 function recenter() {
@@ -119,16 +149,16 @@ function vrInput() {
       if (h.side === 'right') out.gas = h.pad.buttons[0]?.value ?? 0; if (h.side === 'left') out.brake = h.pad.buttons[0]?.value ?? 0;
       const x = h.pad.axes[2] ?? 0; if (Math.abs(x) > 0.12 && Math.abs(x) > Math.abs(out.stick)) out.stick = -x;
       if (hit(4)) signal(h.side === 'left' ? 'left' : 'right');
-      if (hit(1)) { const w = handAngle(h); if (w.near) { grabs.set(h, w.a); void h.pad.hapticActuators?.[0]?.pulse?.(0.4, 30); } }
+      if (b[1] && !grabs.has(h)) { const w = handAngle(h); if (w.near) { grabs.set(h, { last: w.a, at: w.a - wheel.angle }); void h.pad.hapticActuators?.[0]?.pulse?.(0.4, 30); } }
       if (!b[1]) grabs.delete(h);
     }
     if (hit(5)) { if (h.side === 'left') recenter(); else if (mode === 'drive') act('menu'); }
     h.was = b;
   }
   panel.setHover(hot);
-  let turn = 0;
-  for (const [h, last] of grabs) { const { a } = handAngle(h); turn += Math.atan2(Math.sin(a - last), Math.cos(a - last)) / grabs.size; grabs.set(h, a); }
-  return { ...out, turn };
+  const turns: number[] = [];
+  for (const [h, g] of grabs) { const { a, center } = handAngle(h); if (!center) { turns.push(shortest(a - g.last)); g.last = a; } }
+  return { ...out, turns };
 }
 
 // ---- Entering VR ----
@@ -152,7 +182,7 @@ function resize() {
 addEventListener('resize', resize);
 
 // ---- Frame loop ----
-let steer = 0, last = 0, tickOn = false, clock = 0, roll = 0, nod = 0;
+let last = 0, tickOn = false, clock = 0, roll = 0, nod = 0;
 /** Most steering a stick or key may ask for: full at walking pace, less as speed rises, so the car isn't twitchy. */
 const steerCap = (v: number) => Math.min(0.7, Math.atan(11 / Math.max(v * v, 1)) / 0.611);
 function frame(now: number) {
@@ -160,40 +190,41 @@ function frame(now: number) {
   const xr = renderer.xr.isPresenting, v = sim.vehicle;
   if (xr && settle > 0 && --settle === 0) recenter();
 
+  const lock = lockAngle(choices.easy, v.v);
   let gas = held.has('gas') ? 0.55 : 0, brake = held.has('brake') ? 0.5 : 0;
   if (xr) {
     const i = vrInput(); gas = i.gas; brake = i.brake;
     // The stick always wins, so a stray squeeze can't take over. Turning the wheel by hand is optional.
-    if (i.stick || !grabs.size) {
-      const push = Math.max(0, Math.abs(i.stick) - 0.12) / 0.88, want = Math.sign(i.stick) * push ** 1.6 * steerCap(v.v);
-      steer += clamp(want - steer, -dt * 1.3, dt * 1.3);
-    } else steer += i.turn / WHEEL_TURN;
+    if (i.stick) {
+      const push = Math.max(0, Math.abs(i.stick) - 0.12) / 0.88;
+      wheel.toward(Math.sign(i.stick) * push ** 1.6 * steerCap(v.v), dt * 1.3, lock);
+    } else if (grabs.size) wheel.hands(i.turns, lock);
+    else wheel.release(dt, v.v, lock);
   } else {
     const want = ((held.has('left') ? 1 : 0) - (held.has('right') ? 1 : 0)) * steerCap(v.v);
-    const rate = dt * (want ? 0.9 : 1.6); steer += clamp(want - steer, -rate, rate);
+    wheel.toward(want, dt * (want ? 0.9 : 1.6), FULL_LOCK);
     const target = lookTo + (held.has('lookL') ? 1.25 : 0) - (held.has('lookR') ? 1.25 : 0);
     look += (target - look) * Math.min(1, dt * 9); camera.rotation.set(pitch, look, 0, 'YXZ'); camera.position.set(0, 0, 0);
   }
-  steer = clamp(steer, -1, 1);
 
   let gaze = look;
   if (xr) { camera.getWorldDirection(dir).applyAxisAngle(up, -car.rotation.y); gaze = Math.atan2(-dir.x, -dir.z); }
   const paused = xr && renderer.xr.getSession()?.visibilityState !== 'visible';
   if (mode === 'drive' && !paused) {
-    sim.advance(dt, { throttle: gas, brake, steer, gazeYaw: gaze });
+    sim.advance(dt, { throttle: gas, brake, steer: wheel.value, gazeYaw: gaze });
     if (sim.coach.line !== spoken) { spoken = sim.coach.line; sound.say(spoken); }
     if (sim.monitor.end) mode = 'ending';
   }
   // Fade out, park the car, then show the review: no sudden stop in the headset
   black = clamp(black + (mode === 'ending' ? dt * 4 : -dt * 3), 0, 1);
-  if (mode === 'ending' && black === 1) { mode = 'review'; document.body.dataset.mode = mode; steer = 0; panel.review(sim.monitor.review()); }
+  if (mode === 'ending' && black === 1) { mode = 'review'; document.body.dataset.mode = mode; wheel.reset(); grabs.clear(); panel.review(sim.monitor.review()); }
   (fade.material as THREE.MeshBasicMaterial).opacity = black; fade.visible = black > 0;
 
   const parked = mode === 'review';
   car.position.set(parked ? LANE / 2 : v.x, 0, parked ? START_Z : v.z); car.rotation.y = parked ? 0 : v.yaw;
   roll += (clamp(v.latAccel * 0.004, -0.03, 0.03) - roll) * Math.min(1, dt * 6); nod += (clamp(v.accel * 0.003, -0.03, 0.02) - nod) * Math.min(1, dt * 6);
   cockpit.group.rotation.set(parked ? 0 : nod, 0, parked ? 0 : -roll);
-  cockpit.wheel.rotation.z = steer * WHEEL_TURN;
+  cockpit.wheel.rotation.z = wheel.angle; if (xr) poseGloves(dt);
   panel.mesh.visible = mode === 'menu' || parked; cockpit.wheelFrame.visible = !panel.mesh.visible;
   for (const h of hands) h.beam.visible = panel.mesh.visible;
 
@@ -213,9 +244,9 @@ function frame(now: number) {
 
 async function boot() {
   try { await Promise.race([Promise.all(['600 40px Overpass', '800 40px Overpass'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 1500))]); } catch { /* fallback font */ }
-  resize(); sim = newSim(); mode = 'menu'; document.body.dataset.mode = mode; panel.menu(choices, hint());
+  resize(); sim = newSim(); mode = 'menu'; document.body.dataset.mode = mode; panel.menu(choices, hint(), renderer.xr.isPresenting);
   renderer.setAnimationLoop(frame); $('loading').remove();
 }
 sim = newSim();
 void boot();
-if (import.meta.env.DEV) Object.assign(window, { dev: { act, get sim() { return sim; }, get mode() { return mode; }, set look(x: number) { lookTo = x; }, renderer, camera, rig, panel, cockpit } });
+if (import.meta.env.DEV) Object.assign(window, { dev: { act, get sim() { return sim; }, get mode() { return mode; }, set look(x: number) { lookTo = x; }, renderer, camera, rig, panel, cockpit, wheel, hands } });

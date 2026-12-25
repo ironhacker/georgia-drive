@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Vehicle } from '../src/sim/vehicle';
+import { FULL_LOCK, lockAngle, Steering } from '../src/sim/steering';
 import { drive } from './driver';
 
 const detail = (r: ReturnType<typeof drive>, id: string) => r.review.findings.find(f => f.id === id)!.detail;
@@ -65,4 +66,28 @@ describe('each mistake is caught, and only that mistake', () => {
 it('the coach covers signal, brake, look and gap, and solo mode stays quiet', () => {
   expect(drive({}, { signalAt: 40 }).lines.length).toBeGreaterThanOrEqual(6);
   expect(drive({ guided: false }).lines.length).toBe(1);
+});
+
+describe('steering wheel', () => {
+  const deg = (d: number) => (d * Math.PI) / 180, slow = 3;
+  /** Steering a tight right from the stop line needs, from the scripted driver's 6.5 m radius. */
+  const RIGHT_TURN = Math.atan(2.7 / 6.5) / deg(35);
+  const needed = (easy: boolean) => { const s = new Steering(), lock = lockAngle(easy, slow); let d = 0; while (s.value < RIGHT_TURN) { s.hands([deg(1)], lock); d++; } return d; };
+  it('easy mode makes the right turn one motion; realistic keeps the real amount', () => {
+    expect(needed(true)).toBeLessThan(115); expect(needed(false)).toBeGreaterThan(185); expect(lockAngle(true, 14)).toBe(FULL_LOCK);
+  });
+  it('a resting second hand does not halve the turn, and two hands together do not double it', () => {
+    const a = new Steering(), b = new Steering(), c = new Steering(); a.hands([0.5], 3); b.hands([0, 0.5], 3); c.hands([0.5, 0.5], 3);
+    expect(b.angle).toBe(a.angle); expect(c.angle).toBe(a.angle);
+  });
+  it('waits for a regrip, then straightens as the car rolls', () => {
+    const s = new Steering(); s.hands([1], 3); for (let i = 0; i < 60; i++) s.release(0.01, slow, 3);
+    expect(s.angle).toBe(1); for (let i = 0; i < 200; i++) s.release(0.01, slow, 3); expect(s.angle).toBe(0);
+  });
+  it('stays turned while stopped, and never passes full lock', () => {
+    const s = new Steering(); s.hands([-9], 3); expect(s.value).toBe(-1); for (let i = 0; i < 300; i++) s.release(0.01, 0, 3); expect(s.angle).toBe(-3);
+  });
+  it('holding the wheel still while speeding up keeps the rim still and eases the steering', () => {
+    const s = new Steering(); s.hands([1.5], lockAngle(true, 4)); const v = s.value; s.hands([0], lockAngle(true, 10)); expect(s.angle).toBe(1.5); expect(s.value).toBeLessThan(v);
+  });
 });

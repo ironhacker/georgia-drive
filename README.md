@@ -6,7 +6,7 @@ The first lesson is a two-way stop: stop at the line, look, yield, and pull out.
 ## Controls
 | | Quest | Keyboard |
 |---|---|---|
-| Steer | Either thumbstick. Or squeeze the grip to turn the wheel by hand | A / D |
+| Steer | Squeeze the grips to hold and turn the wheel, or use either thumbstick | A / D |
 | Gas, brake | Right trigger, left trigger | W, S |
 | Signal left, right | X, A | Q, E |
 | Look | Turn your head | Hold J / L, or drag |

@@ -4,7 +4,7 @@ import { canvasTexture, FONT, Parts } from './geo';
 
 /** Driver's eye, in car space. US cars seat the driver on the left. */
 export const EYE = new THREE.Vector3(-0.38, 1.22, 0.05);
-export const WHEEL_TURN = (300 * Math.PI) / 180; // steering wheel angle at full lock
+export const RIM = 0.185; // steering wheel radius
 
 interface Mirror { target: THREE.WebGLRenderTarget; camera: THREE.PerspectiveCamera }
 
@@ -41,7 +41,7 @@ export class Cockpit {
     this.group.add(p.mesh());
 
     // Steering wheel
-    const w = new Parts().add(new THREE.TorusGeometry(0.185, 0.0155, 10, 40), '#1a1c1f').add(new THREE.CylinderGeometry(0.06, 0.07, 0.035, 20), '#25282c', 0, 0, -0.01, Math.PI / 2);
+    const w = new Parts().add(new THREE.TorusGeometry(RIM, 0.0155, 10, 40), '#1a1c1f').add(new THREE.CylinderGeometry(0.06, 0.07, 0.035, 20), '#25282c', 0, 0, -0.01, Math.PI / 2);
     w.box(0.27, 0.032, 0.014, '#33373c', 0, 0, -0.008).box(0.034, 0.15, 0.014, '#33373c', 0, -0.1, -0.008).box(0.03, 0.012, 0.034, '#e2a33a', 0, 0.185, 0);
     this.wheel.add(w.mesh());
     this.wheelFrame.position.set(EYE.x, 0.86, -0.45); this.wheelFrame.rotation.x = -0.42; this.wheelFrame.add(this.wheel);

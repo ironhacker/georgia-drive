@@ -4,8 +4,8 @@ import { Review } from '../sim/monitor';
 import { RULES } from '../sim/rules';
 import { FONT } from './geo';
 
-export interface Choices { route: Route; guided: boolean; rain: boolean }
-export type Action = Route | 'guided' | 'rain' | 'start' | 'menu';
+export interface Choices { route: Route; guided: boolean; rain: boolean; easy: boolean }
+export type Action = Route | 'guided' | 'rain' | 'easy' | 'start' | 'menu';
 interface Hit { x: number; y: number; w: number; h: number; action: Action }
 const W = 1400, H = 940, GREEN = '#00603e', DEEP = '#004a30', WHITE = '#ffffff', PALE = '#cfe6db', AMBER = '#ffc53d';
 
@@ -55,7 +55,7 @@ export class Panel {
     this.hits.push({ x, y, w, h, action });
   }
 
-  menu(ch: Choices, hint: string) {
+  menu(ch: Choices, hint: string, vr: boolean) {
     this.redraw = () => {
       this.sign();
       this.text('The two-way stop', 80, 142, 88, WHITE, 800);
@@ -63,8 +63,11 @@ export class Panel {
       this.text('Where to?', 80, 342, 38, WHITE, 800);
       (['left', 'straight', 'right'] as Route[]).forEach((r, i) =>
         this.button({ left: '←  Turn left', straight: '↑  Go straight', right: 'Turn right  →' }[r], r, 80 + i * 420, 368, 400, 112, ch.route === r));
-      this.button(ch.guided ? 'Coach: talks me through it' : 'Coach: silent, like a test', 'guided', 80, 522, 740, 96, ch.guided);
-      this.button(ch.rain ? 'Weather: rain' : 'Weather: clear', 'rain', 840, 522, 480, 96, ch.rain);
+      // Steering feel only matters when real hands turn the wheel
+      const w = vr ? 400 : 610, gap = w + 20;
+      this.button(ch.guided ? 'Coach: talking' : 'Coach: silent', 'guided', 80, 522, w, 96, ch.guided);
+      this.button(ch.rain ? 'Weather: rain' : 'Weather: clear', 'rain', 80 + gap, 522, w, 96, ch.rain);
+      if (vr) this.button(ch.easy ? 'Wheel: easy' : 'Wheel: realistic', 'easy', 80 + gap * 2, 522, w, 96, ch.easy);
       this.button('Start driving', 'start', 80, 662, 1240, 120, false, true);
       this.wrap(hint, 80, 842, 32, 1240, PALE);
       this.tex.needsUpdate = true;
