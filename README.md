@@ -1,6 +1,10 @@
-# Georgia Drive
+# Georgia Drive: a free VR driving lesson simulator
 
-A driving lesson for Meta Quest 3 that runs in the headset's browser. It also works with a keyboard or on a phone.
+**[Start driving](https://ironhacker.github.io/georgia-drive/)** or [send it to your Quest](https://www.oculus.com/open_url/?url=https%3A%2F%2Fironhacker.github.io%2Fgeorgia-drive%2F) from a phone or computer. [Read about it](https://ironhacker.github.io/georgia-drive/about/).
+
+![Driver's view of a street with a stop sign ahead](public/share.jpg)
+
+A driving lesson for new drivers on Meta Quest 3 that runs in the headset's browser. It also works with a keyboard or on a phone.
 Lessons: a two-way stop (stop at the line, look, yield, pull out) and parking (pull in, back in, parallel).
 
 ## Controls

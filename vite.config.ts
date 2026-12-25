@@ -6,7 +6,7 @@ const version = Number(execSync('git rev-list --count HEAD').toString());
 
 export default defineConfig({
   // Relative paths, so the build works at any address, including a GitHub Pages subfolder
-  base: './', build: { chunkSizeWarningLimit: 1200 },
+  base: './', build: { chunkSizeWarningLimit: 1200, rollupOptions: { input: ['index.html', 'about/index.html'] } },
   define: { __VERSION__: version },
   // The running game reads this file to find out whether a newer version has been published
   plugins: [{ name: 'version-file', generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version }) }); } }],

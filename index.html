@@ -2,7 +2,23 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Georgia Drive</title>
+<title>Georgia Drive: free VR driving lesson simulator</title>
+<meta name="description" content="Free driving lesson simulator for new drivers. Practice stop signs, right of way and parallel parking in VR on Meta Quest, or in any browser. No install, no account.">
+<link rel="canonical" href="https://ironhacker.github.io/georgia-drive/">
+<link rel="icon" type="image/png" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#00603e">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Georgia Drive">
+<meta property="og:title" content="Georgia Drive: free VR driving lesson simulator">
+<meta property="og:description" content="Free driving lesson simulator for new drivers. Practice stop signs, right of way and parallel parking in VR on Meta Quest, or in any browser. No install, no account.">
+<meta property="og:url" content="https://ironhacker.github.io/georgia-drive/">
+<meta property="og:image" content="https://ironhacker.github.io/georgia-drive/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="View from the driver's seat toward a stop sign on a tree-lined street">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="claude:search" content="A 3D driving lesson for new drivers in Georgia. You drive up to a two-way stop, stop, check traffic and pull out, with a coach talking you through it. A parking lesson covers pulling in, backing in and parallel parking. A road-sign style review then shows each rule you kept or missed. Driving simulator, stop sign practice, learner driver game, VR for Quest.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -15,6 +31,10 @@ button:focus-visible{outline:3px solid #ffc53d;outline-offset:2px}
 [hidden]{display:none!important}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:#00603e;font-size:20px}
 #vr{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#ffc53d;color:#1c1a10;border-color:#1c1a10;padding:8px 24px;z-index:2}
+#links{position:fixed;top:14px;right:16px;display:none;gap:8px}
+[data-mode=menu] #links{display:flex}
+#links a{color:#fff;background:#0c1013cc;border-radius:10px;padding:10px 14px}
+#links a:focus-visible{outline:3px solid #ffc53d;outline-offset:2px}
 #note{position:fixed;bottom:12px;left:16px;right:16px;text-align:center;margin:0}
 #hud{position:fixed;top:12px;left:12px;right:12px;display:none;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:start}
 [data-mode=drive] #hud{display:grid}
@@ -43,6 +63,8 @@ button:focus-visible{outline:3px solid #ffc53d;outline-offset:2px}
   setTimeout(fail, 20000, 'too slow');
 })();
 </script>
+<nav id="links"><a id="quest" href="https://www.oculus.com/open_url/?url=https%3A%2F%2Fironhacker.github.io%2Fgeorgia-drive%2F">Send to Quest</a><a id="about" href="./about/">About</a></nav>
+<noscript><p>Georgia Drive is a free driving lesson simulator. It needs JavaScript. <a href="./about/">Read about it here.</a></p></noscript>
 <button id="vr" hidden>Enter VR</button>
 <div id="hud"><div id="speed"><span id="mph">0</span>mph</div><p id="say" aria-live="polite"></p><button id="leave">Leave</button></div>
 <div id="pads">

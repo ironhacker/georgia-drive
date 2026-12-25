@@ -199,7 +199,7 @@ function vrInput() {
 
 // ---- Entering VR ----
 const vr = $<HTMLButtonElement>('vr');
-navigator.xr?.isSessionSupported('immersive-vr').then(ok => { vr.hidden = !ok; }).catch(() => {});
+navigator.xr?.isSessionSupported('immersive-vr').then(ok => { vr.hidden = !ok; $('quest').hidden = ok; }).catch(() => {});
 async function enterVR() {
   sound.start();
   try {
